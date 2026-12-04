@@ -107,3 +107,11 @@
 - HACS/Marketplace acceptance не гарантирован: в ранних релизах возможна установка как custom repository, без общего каталога.
 - Поддержка других Venta и работа без LocalTuya — только после реальных проб и исследования протокола.
 - Отдельная известная проблема MCPshka: forge_ci status может показывать RUNNING для terminal GitVerse run. При проверке использовать git_provider_query ci_runs; проблему нельзя приписывать исходникам Venta без доказательств.
+
+### HomeKit startup candidate
+
+- Avoid a redundant startup reload when the selected bridge already contains
+  the enhanced Venta accessory. If it is not present, the existing reload
+  path still runs.
+- Physical LED readback and production startup acceptance remain open. This
+  is a review branch, not an installed release.

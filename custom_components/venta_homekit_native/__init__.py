@@ -404,7 +404,9 @@ def _reload_venta(hass: HomeAssistant):
         hass, SIGNAL_RELOAD_ENTITIES.format(BRIDGE_ENTRY), (ENTITY,)
     )
 
-async def _reload_when_bridge_ready(hass: HomeAssistant) -> None:
+async def _reload_when_bridge_ready(
+    hass: HomeAssistant, *, skip_already_enhanced_at_boot: bool = False,
+) -> None:
     """Do not dispatch a reload until HomeKit has initialized its bridge.
 
     HomeKit registers its signal before creating the HAP driver. Dispatching
@@ -419,6 +421,18 @@ async def _reload_when_bridge_ready(hass: HomeAssistant) -> None:
             and bridge.driver is not None
             and bridge.bridge is not None
         ):
+            if skip_already_enhanced_at_boot:
+                accessories = getattr(bridge.bridge, "accessories", None)
+                if isinstance(accessories, dict) and any(
+                    type(accessory) is VentaEnhancedHumidifier
+                    and accessory.entity_id == ENTITY
+                    for accessory in accessories.values()
+                ):
+                    # The factory already handled this cold boot. HA reloads
+                    # bridge accessories by removing and re-adding them, which
+                    # can change HAP order and hash without any identity change.
+                    _LOGGER.debug("Venta already enhanced on this HomeKit bridge at startup")
+                    return
             _reload_venta(hass)
             _LOGGER.info("Reloaded Venta after native HomeKit bridge became ready")
             return
@@ -584,7 +598,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     else:
         @callback
         def started(_):
-            hass.async_create_task(_reload_when_bridge_ready(hass))
+            hass.async_create_task(
+                _reload_when_bridge_ready(hass, skip_already_enhanced_at_boot=True)
+            )
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, started)
 
     _LOGGER.info("Venta native HomeKit accessory extension registered")

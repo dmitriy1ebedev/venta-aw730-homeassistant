@@ -184,6 +184,33 @@ def validate(
         assert type(other_accessory) is Native, "other humidifier was modified"
         assert venta_accessory.aid == venda_aid
         assert other_accessory.aid == other_aid
+        # The real Venta class already present must not undergo a redundant
+        # cold-start reload. Normal reconfiguration and missing/mismatched
+        # accessories still take HA's existing reload path.
+        bridge_items = {venda_aid: venta_accessory, other_aid: other_accessory}
+        live_bridge = SimpleNamespace(
+            status=venta.STATUS_RUNNING,
+            driver=driver,
+            bridge=SimpleNamespace(accessories=bridge_items),
+        )
+        fake_hass.config_entries = SimpleNamespace(
+            async_get_entry=lambda _id: SimpleNamespace(
+                runtime_data=SimpleNamespace(homekit=live_bridge)
+            )
+        )
+        with patch.object(venta, "_reload_venta") as reload_venta:
+            await venta._reload_when_bridge_ready(
+                fake_hass, skip_already_enhanced_at_boot=True
+            )
+            reload_venta.assert_not_called()
+            await venta._reload_when_bridge_ready(fake_hass)
+            reload_venta.assert_called_once_with(fake_hass)
+            reload_venta.reset_mock()
+            del bridge_items[venda_aid]
+            await venta._reload_when_bridge_ready(
+                fake_hass, skip_already_enhanced_at_boot=True
+            )
+            reload_venta.assert_called_once_with(fake_hass)
         linked = {
             service.unique_id
             for service in venta_accessory.services if service.unique_id
@@ -254,6 +281,7 @@ def validate(
         "ha_version": ha_version,
         "native_other_humidifier": True,
         "reload_and_restart_aid_iid_stable": True,
+        "redundant_cold_boot_reload_skipped": True,
         "linked_service_count": first["linked_count"],
         "pairings_touched": False,
         "physical_device_touched": False,
