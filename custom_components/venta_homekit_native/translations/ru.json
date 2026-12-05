@@ -1,6 +1,13 @@
 {
   "config": {
     "step": {
+      "existing_yaml": {
+        "title": "Настройка Venta с действующим HomeKit",
+        "menu_options": {
+          "native_from_legacy": "Добавить нативные сущности, сохранить HomeKit",
+          "migrate_yaml": "Перенести настройку HomeKit из YAML"
+        }
+      },
       "user": {
         "title": "Выбор существующей Venta",
         "description": "Выберите увлажнитель LocalTuya и существующий мост HomeKit. Устройство и сопряжение не изменятся.",

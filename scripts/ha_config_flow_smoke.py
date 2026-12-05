@@ -137,8 +137,19 @@ def validate(config: Path, expected_version: str) -> dict:
                 hass.data["venta_homekit_native"] = {
                     "patched": True, "legacy_yaml": legacy,
                 }
-                migration = await flow.async_step_user()
-                assert migration["step_id"] == "migrate_yaml", migration
+                choice = await flow.async_step_user()
+                assert choice["step_id"] == "existing_yaml", choice
+                resume = getattr(flow, "async_step_" + choice["step_id"])
+                repeated_choice = await resume()
+                assert repeated_choice["step_id"] == choice["step_id"], repeated_choice
+                assert set(choice["menu_options"]) == {"native_from_legacy", "migrate_yaml"}, choice
+                native = await flow.async_step_native_from_legacy()
+                assert native["type"] == "create_entry", native
+                assert native["data"] == {
+                    "humidifier_entity": humidifier.entity_id, "native_only": True,
+                }
+                assert hass.data["venta_homekit_native"]["legacy_yaml"] == legacy
+                assert hass.data["venta_homekit_native"]["patched"] is True
                 declined = await flow.async_step_migrate_yaml({
                     "confirm_backup": False,
                     "confirm_remove_yaml_and_restart": True,

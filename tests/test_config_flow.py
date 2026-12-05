@@ -57,6 +57,9 @@ class FakeConfigFlow:
             "schema": data_schema, "errors": errors,
         }
 
+    def async_show_menu(self, *, step_id, menu_options):
+        return {"type": "menu", "step_id": step_id, "menu_options": menu_options}
+
     def async_abort(self, *, reason):
         return {"type": "abort", "reason": reason}
 
@@ -182,10 +185,19 @@ class VentaFlowTests(unittest.TestCase):
         self.assertEqual(
             list(r["schema"]["humidifier_entity"]), ["humidifier.venta_fixture"]
         )
-        self.assertEqual(
-            r["schema"]["bridge_entry_id"]["existing-bridge"],
-            "Existing HomeKit Bridge",
-        )
+        self.assertNotIn("bridge_entry_id", r["schema"])
+        legacy = self.run_flow(self.flow.async_step_legacy_bridge())
+        self.assertEqual(legacy["schema"]["bridge_entry_id"]["existing-bridge"],
+                         "Existing HomeKit Bridge")
+
+    def test_native_setup_without_bridge(self):
+        self.bridges.clear()
+        result = self.run_flow(self.flow.async_step_user({
+            "humidifier_entity": "humidifier.venta_fixture",
+        }))
+        self.assertEqual(result["type"], "create_entry")
+        self.assertTrue(result["data"]["native_only"])
+        self.assertNotIn("bridge_entry_id", result["data"])
 
     def test_explicit_selection_creates_one_entry_without_device_commands(self):
         self.assertEqual(self.choose_device()["step_id"], "entities")
@@ -205,14 +217,14 @@ class VentaFlowTests(unittest.TestCase):
     def test_no_existing_homekit_bridge_aborts(self):
         self.bridges.clear()
         self.assertEqual(
-            self.run_flow(self.flow.async_step_user())["reason"],
+            self.run_flow(self.flow.async_step_legacy_bridge())["reason"],
             "homekit_bridge_missing",
         )
 
     def test_bridge_in_accessory_mode_not_offered(self):
         self.bridges[0].options["mode"] = "accessory"
         self.assertEqual(
-            self.run_flow(self.flow.async_step_user())["reason"],
+            self.run_flow(self.flow.async_step_legacy_bridge())["reason"],
             "homekit_bridge_missing",
         )
 
@@ -322,11 +334,27 @@ class VentaFlowTests(unittest.TestCase):
             **changes,
         }))
 
-    def test_active_yaml_offers_migration_instead_of_duplicate_wizard(self):
+    def test_active_yaml_offers_native_setup_or_explicit_migration(self):
         self.legacy_yaml_fixture()
         r = self.run_flow(self.flow.async_step_user())
-        self.assertEqual((r["type"], r["step_id"]), ("form", "migrate_yaml"))
-        self.assertNotIn("humidifier_entity", r["schema"])
+        self.assertEqual((r["type"], r["step_id"]), ("menu", "existing_yaml"))
+        self.assertEqual(r["menu_options"], ["native_from_legacy", "migrate_yaml"])
+        resume = getattr(self.flow, "async_step_" + r["step_id"])
+        self.assertEqual(self.run_flow(resume()), r)
+
+    def test_native_setup_coexists_with_yaml_homekit_and_uses_same_device(self):
+        old = self.legacy_yaml_fixture()
+        result = self.run_flow(self.flow.async_step_native_from_legacy())
+        self.assertEqual(result["type"], "create_entry")
+        self.assertEqual(result["data"], {
+            "humidifier_entity": old["humidifier_entity"], "native_only": True,
+        })
+        self.assertEqual(self.hass.data[DOMAIN]["legacy_yaml"], old)
+        self.assertTrue(self.hass.data[DOMAIN]["patched"])
+
+    def test_native_setup_without_legacy_context_is_rejected(self):
+        result = self.run_flow(self.flow.async_step_native_from_legacy())
+        self.assertEqual(result["reason"], "yaml_migration_unavailable")
 
     def test_automatic_yaml_import_aborts_without_writing(self):
         self.legacy_yaml_fixture()
@@ -362,7 +390,7 @@ class VentaFlowTests(unittest.TestCase):
 
     def test_yaml_device_ownership_change_blocks_migration(self):
         self.legacy_yaml_fixture()
-        self.run_flow(self.flow.async_step_user())
+        self.run_flow(self.flow.async_step_migrate_yaml())
         self.entities["switch.led_power"].device_id = "other-device"
         r = self.migrate()
         self.assertEqual(r["reason"], "required_entities_missing")
@@ -370,7 +398,7 @@ class VentaFlowTests(unittest.TestCase):
 
     def test_yaml_migration_rejects_changed_bridge_id(self):
         values = self.legacy_yaml_fixture()
-        self.run_flow(self.flow.async_step_user())
+        self.run_flow(self.flow.async_step_migrate_yaml())
         values["bridge_entry_id"] = "different-bridge"
         r = self.migrate()
         self.assertEqual(r["reason"], "yaml_migration_unavailable")

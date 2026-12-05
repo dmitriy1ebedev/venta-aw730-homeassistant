@@ -6,6 +6,8 @@ A later test suite must exercise these behaviors against real HA/PyHAP APIs.
 """
 from __future__ import annotations
 
+from scripts.build_release import release_version
+
 import asyncio
 import importlib.util
 import sys
@@ -449,7 +451,7 @@ class VentaDiagnosticsRegistrationTests(unittest.IsolatedAsyncioTestCase):
                 again = await integration.async_setup(hass, {domain: values})
                 self.assertTrue(again)
                 self.assertEqual(hass.executor_calls, 1)
-                self.assertEqual(len(handlers), 2)
+                self.assertEqual(len(handlers), 3)
                 self.assertIs(
                     integration.TYPES["HumidifierDehumidifier"],
                     integration._venta_accessory_factory,
@@ -470,7 +472,7 @@ class VentaDiagnosticsRegistrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result, response)
             self.assertEqual(result["humidifier"], "off")
             self.assertEqual(result["homekit_bridge"], "ready")
-            self.assertEqual(result["integration_version"], "1.3.0")
+            self.assertEqual(result["integration_version"], release_version())
             self.assertEqual(result["localtuya"], "loaded")
             serialized = json.dumps(result)
             for secret in (

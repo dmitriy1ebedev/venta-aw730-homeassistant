@@ -12,7 +12,7 @@ import math
 from pathlib import Path
 
 from homeassistant.const import __version__ as HA_VERSION
-from .diagnostics import collect_diagnostics
+from .diagnostics import collect_diagnostics, homekit_layout_change, remember_homekit_layout
 from .service_advisories import ServiceAdvisoryMonitor
 
 import voluptuous as vol
@@ -38,6 +38,7 @@ from homeassistant.components.homekit.type_humidifiers import (
 )
 from .install_localtuya_template import sync_managed_template
 from .model_profiles import AW730
+from .native_onboarding import register_native_onboarding
 
 DOMAIN = "venta_homekit_native"
 ENTITY = BRIDGE_ENTRY = FAN = LED = BRIGHTNESS = TEMPERATURE = HUMIDITY = None
@@ -410,6 +411,7 @@ async def _reload_when_bridge_ready(hass: HomeAssistant) -> None:
     HomeKit registers its signal before creating the HAP driver. Dispatching
     immediately on EVENT_HOMEASSISTANT_STARTED can raise AssertionError.
     """
+    waiting_for_accessory = False
     for _ in range(120):
         entry = hass.config_entries.async_get_entry(BRIDGE_ENTRY)
         bridge = getattr(getattr(entry, "runtime_data", None), "homekit", None)
@@ -419,16 +421,39 @@ async def _reload_when_bridge_ready(hass: HomeAssistant) -> None:
             and bridge.driver is not None
             and bridge.bridge is not None
         ):
-            _reload_venta(hass)
-            _LOGGER.info("Reloaded Venta after native HomeKit bridge became ready")
-            return
+            remember_homekit_layout(hass, BRIDGE_ENTRY, ready_state=STATUS_RUNNING)
+            accessories = getattr(bridge.bridge, "accessories", None)
+            target = next((
+                accessory for accessory in accessories.values()
+                if getattr(accessory, "entity_id", None) == ENTITY
+            ), None) if isinstance(accessories, dict) else None
+            if target is not None:
+                # Preserve the 1.3.0 bridge sequence: HomeKit's scoped
+                # remove/re-add places Venta at the end of the AID list.
+                # Skipping an already enhanced instance hashes a different
+                # outer order despite unchanged IDs and services.
+                _reload_venta(hass)
+                _LOGGER.info("Requested reload of existing Venta HomeKit accessory")
+                return
+            # HA's reload only rebuilds existing accessories. A running
+            # bridge without Venta is not ready for this operation.
+            waiting_for_accessory = True
         await asyncio.sleep(2)
-    _LOGGER.warning("Venta HomeKit bridge not ready after 240 seconds; not reloading")
+    if waiting_for_accessory:
+        _LOGGER.warning("Venta HomeKit accessory not present after 240 seconds; no reload")
+    else:
+        _LOGGER.warning("Venta HomeKit bridge not ready after 240 seconds; not reloading")
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+async def async_setup(hass: HomeAssistant, config: dict, *, _from_entry=False) -> bool:
     global ENTITY, BRIDGE_ENTRY, FAN, LED, BRIGHTNESS, TEMPERATURE, HUMIDITY, EXTRA_ENTITIES
     values = config.get(DOMAIN)
+    if not hass.is_running and any(
+        getattr(entry, "data", {}).get("native_only") is True
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    ):
+        from .native_runtime import schedule_native_boot
+        schedule_native_boot(hass)
     # No YAML is normal for a UI-configured installation; the config entry
     # is validated and set up separately. Existing seven-key YAML is unchanged.
     if values is None:
@@ -504,6 +529,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             key: values[key] for key in names
         }
         hass.data[DOMAIN]["legacy_yaml"]["bridge_entry_id"] = bridge.entry_id
+        if not _from_entry:
+            register_native_onboarding(hass, vol.Schema({vol.Required("humidifier_entity"): cv.entity_id}))
 
     # Marketplace replaces this integration's files, not LocalTuya's template
     # picker directory. Keep only a known, unchanged copy synchronized.
@@ -540,6 +567,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             bridge_entry_id=BRIDGE_ENTRY,
             home_assistant_version=HA_VERSION,
             integration_dir=Path(__file__).resolve().parent,
+            homekit_ready_state=STATUS_RUNNING,
+        )
+        report["homekit_layout_change"] = homekit_layout_change(
+            hass, BRIDGE_ENTRY, ready_state=STATUS_RUNNING,
         )
         _LOGGER.info("Venta diagnostic status: %s", json.dumps(report, sort_keys=True))
         return report
@@ -632,6 +663,10 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     """
     from .entity_discovery import DiscoveryError, validate_from_hass
 
+    if entry.data.get("native_only") is True:
+        from .native_runtime import async_setup_native
+        return await async_setup_native(hass, entry)
+
     active = hass.data.get(DOMAIN, {})
     if active.get("patched") and active.get("config_entry_id") != entry.entry_id:
         _LOGGER.error("Venta: existing YAML or another UI entry owns the HomeKit patch")
@@ -678,7 +713,7 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
             return True
         _LOGGER.error("Venta: saved UI mapping differs from the active binding")
         return False
-    ok = await async_setup(hass, {DOMAIN: values})
+    ok = await async_setup(hass, {DOMAIN: values}, _from_entry=True)
     if ok and hass.data.get(DOMAIN, {}).get("patched"):
         hass.data[DOMAIN]["config_entry_id"] = entry.entry_id
         hass.data[DOMAIN]["config_entry_data"] = values.copy()
@@ -695,4 +730,7 @@ async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
     accessory bound to a different controller or accidentally re-pairing it.
     V120-04 will implement guarded unload/reconfigure with identity tests.
     """
+    if entry.data.get("native_only") is True:
+        from .native_runtime import NATIVE_PLATFORMS
+        return await hass.config_entries.async_unload_platforms(entry, NATIVE_PLATFORMS)
     return not hass.data.get(DOMAIN, {}).get("patched")

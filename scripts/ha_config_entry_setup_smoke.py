@@ -181,7 +181,11 @@ def validate(config: Path, expected_ha_version: str) -> dict:
             assert old_hass.data[venta.DOMAIN].get("config_entry_id") is None
             assert venta.BRIDGE_ENTRY == bridge.entry_id
             assert old_hass.executor_calls == 1
-            assert len(old_hass.services.registered) == 2
+            assert set(old_hass.services.registered) == {
+                (venta.DOMAIN, "reload_venta"),
+                (venta.DOMAIN, "log_diagnostics"),
+                (venta.DOMAIN, "enable_native_entities"),
+            }
 
     try:
         asyncio.run(exercise())

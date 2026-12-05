@@ -1,0 +1,54 @@
+"""Independent entity lifecycle for the existing LocalTuya transport."""
+import logging
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import callback
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceInfo
+
+DOMAIN = "venta_homekit_native"
+NATIVE_PLATFORMS = ("humidifier", "sensor", "switch", "select", "number", "button", "light")
+
+
+_LOGGER = logging.getLogger(__name__)
+_BOOT_HOOK = DOMAIN + "_native_boot_hook"
+
+
+async def async_start_unloaded_native_entries(hass):
+    """Retry just native-only Venta entries after HA has completed startup."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if (entry.data.get("native_only") is not True
+                or entry.disabled_by is not None
+                or entry.state is not ConfigEntryState.NOT_LOADED):
+            continue
+        try:
+            if not await hass.config_entries.async_setup(entry.entry_id):
+                _LOGGER.warning("Venta native entry did not load at startup")
+        except Exception:
+            _LOGGER.exception("Venta native entry startup retry failed")
+
+
+def schedule_native_boot(hass):
+    """Register a single, scoped callback; never reload any other integration."""
+    if hass.is_running or hass.data.get(_BOOT_HOOK):
+        return
+
+    @callback
+    def started(_):
+        hass.async_create_task(async_start_unloaded_native_entries(hass))
+
+    hass.data[_BOOT_HOOK] = hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, started)
+
+
+async def async_setup_native(hass, entry):
+    source = er.async_get(hass).async_get(entry.data["humidifier_entity"])
+    if source is None or source.platform != "localtuya" or not source.device_id or not source.config_entry_id:
+        raise ConfigEntryNotReady("Venta source is not registered")
+    await hass.config_entries.async_forward_entry_setups(entry, NATIVE_PLATFORMS)
+    return True
+
+def device_info(entry):
+    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="Venta AW730",
+                      manufacturer="Venta", model="AW730")

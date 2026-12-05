@@ -5,6 +5,7 @@ entity IDs, attributes, keys, network identifiers, or HomeKit pairing data.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -56,7 +57,7 @@ def _localtuya_status(entries: Any) -> str:
     return "not_loaded"
 
 
-def _bridge_status(hass: Any, entry_id: Any) -> str:
+def _bridge_status(hass: Any, entry_id: Any, ready_state: Any) -> str:
     if not isinstance(entry_id, str) or not entry_id.strip():
         return "not_configured"
     try:
@@ -70,7 +71,7 @@ def _bridge_status(hass: Any, entry_id: Any) -> str:
     if homekit is None:
         return "not_ready"
     ready = (
-        getattr(homekit, "status", None) == "running"
+        getattr(homekit, "status", None) == ready_state
         and getattr(homekit, "driver", None) is not None
         and getattr(homekit, "bridge", None) is not None
     )
@@ -84,6 +85,7 @@ def collect_diagnostics(
     bridge_entry_id: str | None,
     home_assistant_version: str,
     integration_dir: Path,
+    homekit_ready_state: Any = "running",
 ) -> dict[str, Any]:
     """Return strict allow-listed schema; never include an entity ID or raw state."""
     required = ("humidifier",) + _LINKED
@@ -107,7 +109,7 @@ def collect_diagnostics(
         hass.states, entity_ids.get("humidifier"), is_device=True
     )
     linked = {key: _entity_status(hass.states, entity_ids.get(key)) for key in _LINKED}
-    bridge = _bridge_status(hass, bridge_entry_id)
+    bridge = _bridge_status(hass, bridge_entry_id, homekit_ready_state)
 
     if config_state != "complete":
         recommendation = "review_venta_configuration"
@@ -139,3 +141,119 @@ def collect_diagnostics(
         # state alone. Never infer a root cause from 'unavailable'.
         "protocol_error": "not_available_from_entity_state",
     }
+
+
+class _HAPSnapshot:
+    """Ephemeral evidence. Never print digests or store raw HAP descriptors."""
+    __slots__ = ("_ordered", "_by_aid")
+
+    def __init__(self, ordered: bytes, by_aid: bytes) -> None:
+        self._ordered = ordered
+        self._by_aid = by_aid
+
+
+def _capture_hap(bridge) -> _HAPSnapshot | None:
+    """Take a value-free, read-only view of the selected runtime HAP driver."""
+    try:
+        # AccessoryDriver.get_accessories may log the entire descriptor at
+        # DEBUG level. Serialize the selected bridge directly instead.
+        accessories = bridge.to_HAP(include_value=False)
+        if not isinstance(accessories, list) or not 1 <= len(accessories) <= 150:
+            return None
+
+        def register_id(obj, key, seen):
+            value = obj[key]
+            if type(value) is not int or value <= 0 or value in seen:
+                raise ValueError("invalid_hap_id")
+            seen.add(value)
+
+        aids = set()
+        for accessory in accessories:
+            register_id(accessory, "aid", aids)
+            iids = set()
+            services = accessory["services"]
+            if not isinstance(services, list):
+                return None
+            for service in services:
+                register_id(service, "iid", iids)
+                chars = service["characteristics"]
+                if not isinstance(chars, list):
+                    return None
+                for char in chars:
+                    register_id(char, "iid", iids)
+                    if "value" in char:
+                        return None
+        if 1 not in aids:
+            return None
+
+        def fingerprint(nodes):
+            encoded = json.dumps(
+                nodes, sort_keys=True, separators=(",", ":"), allow_nan=False,
+            ).encode()
+            if len(encoded) > 1024 * 1024:
+                raise ValueError("hap_descriptor_too_large")
+            return hashlib.sha256(encoded).digest()
+
+        # Normalize only the outer AID order. Any IID/metadata/order change
+        # inside an accessory is intentionally classified as a layout change.
+        return _HAPSnapshot(
+            fingerprint(accessories),
+            fingerprint(sorted(accessories, key=lambda node: node["aid"])),
+        )
+    except (AttributeError, KeyError, TypeError, ValueError, RuntimeError):
+        return None
+
+
+def _classify_hap(before: _HAPSnapshot | None, after: _HAPSnapshot | None) -> str:
+    """Output only a category. This diagnostic never changes release gates."""
+    if before is None or after is None:
+        return "unverified"
+    if before._by_aid != after._by_aid:
+        return "layout_changed"
+    if before._ordered != after._ordered:
+        return "aid_order_only"
+    return "unchanged"
+
+
+def _selected_hap_bridge(hass: Any, entry_id: str | None, ready_state: Any) -> Any:
+    """Only read the configured, running bridge, never an accessory-mode entry."""
+    if not isinstance(entry_id, str) or not entry_id:
+        return None
+    try:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        homekit = entry.runtime_data.homekit
+        if entry.domain != "homekit" or homekit.status != ready_state:
+            return None
+        bridge = homekit.bridge
+        driver = homekit.driver
+        if bridge is not None and driver.accessory is bridge:
+            return bridge
+    except (AttributeError, KeyError, TypeError):
+        pass
+    return None
+
+
+def remember_homekit_layout(
+    hass: Any, entry_id: str | None, *, ready_state: Any,
+) -> None:
+    """Keep only fingerprints from the first readiness sample, in memory."""
+    all_data = getattr(hass, "data", None)
+    if all_data is None:
+        return
+    data = all_data.get("venta_homekit_native")
+    key = "homekit_layout_at_ready"
+    if not isinstance(data, dict) or key in data:
+        return
+    data[key] = (entry_id, _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state)))
+
+
+def homekit_layout_change(
+    hass: Any, entry_id: str | None, *, ready_state: Any,
+) -> str:
+    """Report one class. No configuration, storage or pairing data are read."""
+    all_data = getattr(hass, "data", None)
+    data = all_data.get("venta_homekit_native") if all_data is not None else None
+    sample = data.get("homekit_layout_at_ready") if isinstance(data, dict) else None
+    if sample is None or sample[0] != entry_id:
+        return "unverified"
+    return _classify_hap(sample[1], _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state)))

@@ -263,7 +263,8 @@ class VentaConfigEntryLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restarted.BRIDGE_ENTRY, self.bridge.entry_id)
         self.assertEqual(restarted.ENTITY, legacy["humidifier_entity"])
         self.assertNotIn("config_entry_id", another_hass.data[DOMAIN])
-        self.assertEqual(len(another_hass.services.registered), 2)
+        self.assertEqual(len(another_hass.services.registered), 3)
+        self.assertIn((DOMAIN, "enable_native_entities"), another_hass.services.registered)
 
 
     async def test_missing_mapping_registers_repair_without_private_values(self):

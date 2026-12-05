@@ -1,5 +1,60 @@
 # Changelog
 
+## 1.3.6 (2026-12-05)
+
+Private, guard-protected Home Assistant candidate.
+
+- Restore the 1.3.0 one-accessory HomeKit startup reload, after the selected
+  Venta accessory is present, even if the instance is already enhanced.
+- Exercise the real HomeKit removal/recreation and PyHAP hash against a
+  reverse-order fixture. Do not ignore a mismatched raw HomeKit hash, AID or IID.
+
+## 1.3.5 (2026-12-05)
+
+Unpublished acceptance candidate; not installed on the production Home Assistant.
+
+- Keep the 1.3.4 LocalTuya binding fix.
+- Check every imported HomeKit bridge for known runtime-only media metadata
+  before staging and before swapping files. The HA 2026.11.1 YAML re-import
+  reproducer runs in CI, without a network or pairing.
+- Recheck protected config entries between staging and install. The original
+  AID, IID, protected settings, and rollback criteria remain in force.
+
+## 1.3.4 (2026-12-04)
+
+Private acceptance candidate; not published or installed on the live system.
+
+- Stop native humidifier and proxy commands when the registered LocalTuya
+  source is missing, disabled or replaced, even if a cached state says online.
+- Recheck registry changes without replacing the native humidifier's identity.
+- Add an isolated Home Assistant recovery and synthetic readback gate.
+- Retain the explicit 1.3.0 rollback, fresh backup and HomeKit identity guards.
+
+## 1.3.3 (2026-12-04)
+
+Private diagnostic candidate; not published. A guarded Home Assistant
+canary restored 1.3.0 after a protected state check failed.
+
+- Added category-only HomeKit layout diagnostics, compared to the same
+  bridge's initial in-memory sample, without logging descriptors.
+- Wait for the configured accessory before requesting its targeted reload.
+- Retained identity checks, native backup and isolated installation staging.
+
+## 1.3.2 (2026-12-04)
+
+- Keep staged code and rollback copies outside the Home Assistant
+  custom integration scan, preventing duplicate Venta manifests.
+- Preserve the previous backup directory in a private location before
+  starting the candidate. Keep exact backup and rollback checks.
+
+## 1.3.1 (2026-12-04)
+
+- Avoid a redundant cold-start HomeKit accessory reload if Venta was
+  already built on the selected bridge.
+- Restore an unloaded native entry once after Home Assistant startup and
+  register native LED brightness only for the matching AW730 datapoints.
+- Physical LED readback and production acceptance are still pending.
+
 ## 1.3.0 (2026-11-27)
 - Add optional read-only service advisories for AW730 water level and filter, cleaning and service intervals; guard startup/unavailable transitions and require repeated relevant events. Never reset a maintenance counter automatically.
 - Add an optional local Lovelace dashboard and history for humidity, PM2.5, temperature, fan and water level (separate manual dashboard assets).
