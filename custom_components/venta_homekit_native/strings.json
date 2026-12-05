@@ -1,6 +1,13 @@
 {
   "config": {
     "step": {
+      "existing_yaml": {
+        "title": "Set up Venta with an existing HomeKit bridge",
+        "menu_options": {
+          "native_from_legacy": "Add native entities, keep HomeKit unchanged",
+          "migrate_yaml": "Migrate the HomeKit YAML configuration"
+        }
+      },
       "user": {
         "title": "Select existing Venta device",
         "description": "Choose a LocalTuya humidifier and an existing HomeKit bridge. No device or pairing settings will be changed.",

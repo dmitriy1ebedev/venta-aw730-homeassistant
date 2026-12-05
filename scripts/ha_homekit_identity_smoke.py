@@ -105,6 +105,7 @@ def validate(
         HumidifierDehumidifier as Native,
     )
     import custom_components.venta_homekit_native as venta
+    from custom_components.venta_homekit_native import diagnostics as layout
 
     assert ha_version == expected_ha_version
     assert TYPES.get("HumidifierDehumidifier") is Native
@@ -180,10 +181,115 @@ def validate(
             other_accessory = get_accessory(
                 fake_hass, driver, states[other_entity], other_aid, {},
             )
+        # Use the actual HA startup bridge assembly (not a PyHAP-only mock).
+        # Independently created bridges receive the same persisted AID/IID
+        # storage, changing only the synthetic entity registration order.
+        from homeassistant.components.homekit import HomeKit
+
+        async def assemble(entity_ids):
+            bridge_runtime = object.__new__(HomeKit)
+            bridge_runtime.hass = fake_hass
+            bridge_runtime.driver = driver
+            bridge_runtime.status = venta.STATUS_RUNNING
+            bridge_runtime.aid_storage = aids
+            bridge_runtime._name = "Fake bridge"
+            bridge_runtime._devices = []
+            bridge_runtime._config = {}
+            bridge_runtime._exclude_accessory_mode = True
+            bridge = await bridge_runtime._async_create_bridge_accessory(
+                [states[entity_id] for entity_id in entity_ids]
+            )
+            driver.accessory = bridge
+            bridge_runtime.bridge = bridge
+            bridge_runtime._reset_lock = asyncio.Lock()
+            descriptor = bridge.to_HAP(include_value=False)
+            canonical = sorted(descriptor, key=lambda node: node["aid"])
+            fake_hass.config_entries = SimpleNamespace(
+                async_get_entry=lambda ident: (
+                    SimpleNamespace(domain="homekit", runtime_data=SimpleNamespace(homekit=bridge_runtime))
+                    if ident in ("diagnostic-fixture", venta.BRIDGE_ENTRY) else None
+                )
+            )
+            layout.remember_homekit_layout(fake_hass, "diagnostic-fixture", ready_state=venta.STATUS_RUNNING)
+            category = layout.homekit_layout_change(fake_hass, "diagnostic-fixture", ready_state=venta.STATUS_RUNNING)
+            return driver.accessories_hash, canonical, list(bridge.accessories), category
+
+        fake_hass.data = {venta.DOMAIN: {}}
+        first_hash, first_canonical, first_order, first_shape = await assemble((venta_entity, other_entity))
+        repeat_hash, repeat_canonical, repeat_order, repeat_shape = await assemble((venta_entity, other_entity))
+        reverse_hash, reverse_canonical, reverse_order, reverse_shape = await assemble((other_entity, venta_entity))
+        missing_hash, missing_canonical, missing_order, missing_shape = await assemble((other_entity,))
+        assert first_order == repeat_order == [venda_aid, other_aid]
+        assert reverse_order == [other_aid, venda_aid] and missing_order == [other_aid]
+        assert first_canonical == repeat_canonical == reverse_canonical
+        assert first_hash == repeat_hash
+        assert first_hash != reverse_hash, "reordered startup did not affect HA hash"
+        assert first_canonical != missing_canonical and first_hash != missing_hash
+        assert first_shape == repeat_shape == "unchanged"
+        assert reverse_shape == "aid_order_only"
+        assert missing_shape == "layout_changed"
+        # Reproduce the actual HomeKit bridge reload used by 1.3.0:
+        # remove Venta from its current position and append it at the end.
+        await assemble((venta_entity, other_entity))
+        runtime = fake_hass.config_entries.async_get_entry("diagnostic-fixture").runtime_data.homekit
+        same_native = runtime.bridge.accessories[other_aid]
+        before_reload = layout._capture_hap(runtime.bridge)
+        with (
+            patch.object(venta.VentaEnhancedHumidifier, "async_stop"),
+            patch.object(venta.VentaEnhancedHumidifier, "run"),
+            patch.object(driver, "async_persist"),
+            patch.object(driver, "async_update_advertisement"),
+        ):
+            with patch.object(venta, "_reload_venta", side_effect=lambda hass: pending.append(
+                asyncio.create_task(runtime.async_reload_accessories((venta_entity,)))
+            )):
+                pending = []
+                await venta._reload_when_bridge_ready(fake_hass)
+                assert len(pending) == 1
+                await pending[0]
+        assert list(runtime.bridge.accessories) == [other_aid, venda_aid]
+        assert runtime.bridge.accessories[other_aid] is same_native
+        assert layout._classify_hap(before_reload, layout._capture_hap(runtime.bridge)) == "aid_order_only"
+        assert driver.accessories_hash == reverse_hash and driver.accessories_hash != first_hash
+        assert layout.homekit_layout_change(fake_hass, "wrong-scope", ready_state=venta.STATUS_RUNNING) == "unverified"
+
         assert type(venta_accessory) is venta.VentaEnhancedHumidifier
         assert type(other_accessory) is Native, "other humidifier was modified"
         assert venta_accessory.aid == venda_aid
         assert other_accessory.aid == other_aid
+        # Always rebuild exactly Venta, even if it is already enhanced.
+        # Wait until the specific accessory exists; timeout never dispatches.
+        bridge_items = {venda_aid: venta_accessory, other_aid: other_accessory}
+        live_bridge = SimpleNamespace(
+            status=venta.STATUS_RUNNING,
+            driver=driver,
+            bridge=SimpleNamespace(accessories=bridge_items),
+        )
+        fake_hass.config_entries = SimpleNamespace(
+            async_get_entry=lambda _id: SimpleNamespace(
+                runtime_data=SimpleNamespace(homekit=live_bridge)
+            )
+        )
+        with patch.object(venta, "_reload_venta") as reload_venta:
+            await venta._reload_when_bridge_ready(fake_hass)
+            reload_venta.assert_called_once_with(fake_hass)
+            reload_venta.reset_mock()
+            del bridge_items[venda_aid]
+
+            async def late_registration(_delay):
+                bridge_items[venda_aid] = venta_accessory
+
+            with patch.object(venta.asyncio, "sleep", side_effect=late_registration) as wait:
+                await venta._reload_when_bridge_ready(fake_hass)
+                wait.assert_awaited_once()
+                reload_venta.assert_called_once_with(fake_hass)
+            reload_venta.reset_mock()
+
+            del bridge_items[venda_aid]
+            with patch.object(venta.asyncio, "sleep") as wait:
+                await venta._reload_when_bridge_ready(fake_hass)
+                assert wait.await_count == 120
+                reload_venta.assert_not_called()
         linked = {
             service.unique_id
             for service in venta_accessory.services if service.unique_id
@@ -254,6 +360,10 @@ def validate(
         "ha_version": ha_version,
         "native_other_humidifier": True,
         "reload_and_restart_aid_iid_stable": True,
+        "actual_ha_bridge_startup_order_changes_hash_only": True,
+        "actual_ha_bridge_missing_accessory_changes_topology": True,
+        "category_only_hap_diagnostic_verified": True,
+        "legacy_scoped_reload_preserves_boot_hash_order": True,
         "linked_service_count": first["linked_count"],
         "pairings_touched": False,
         "physical_device_touched": False,

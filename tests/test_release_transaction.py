@@ -1,11 +1,14 @@
 """Synthetic guarded release transactions: no Docker or owner data."""
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
+import tarfile
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -77,6 +80,129 @@ class VentaReleaseTransactionTests(unittest.TestCase):
 
     def install(self):
         return rel.install(self.root, self.ledger)
+
+    def test_fresh_backup_is_selected_by_authenticated_receipt_id_not_filename(self):
+        def backup(name, slug):
+            path = self.root / "backups" / name
+            path.parent.mkdir(exist_ok=True)
+            data = json.dumps({"slug": slug}).encode()
+            with tarfile.open(path, "w") as archive:
+                info = tarfile.TarInfo("./backup.json")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+            return path
+
+        wanted = backup("Manual_backup_actual_format.tar", "0123abcd")
+        backup("Custom_backup_unrelated.tar", "fedcba98")
+        self.assertEqual(rel.fresh_backup_by_id(self.root, "0123abcd"), wanted)
+        with self.assertRaisesRegex(ValueError, "invalid_native_backup_id"):
+            rel.fresh_backup_by_id(self.root, "../invalid")
+        repeat = backup("same_receipt_second_copy.tar", "0123abcd")
+        with self.assertRaisesRegex(ValueError, "fresh_requested_native_backup_not_unique"):
+            rel.fresh_backup_by_id(self.root, "0123abcd")
+        repeat.unlink()
+        stale = time.time() - 3 * 3600
+        os.utime(wanted, (stale, stale))
+        with self.assertRaisesRegex(ValueError, "fresh_requested_native_backup_not_unique"):
+            rel.fresh_backup_by_id(self.root, "0123abcd")
+
+    def test_patch_transfer_keeps_rollback_outside_ha_component_discovery(self):
+        parent = self.component.parent
+        legacy = parent / ".venta-previous-1.2.0"
+        legacy.mkdir()
+        (legacy / "manifest.json").write_text(json.dumps({
+            "domain": rel.DOMAIN, "version": "1.0.4",
+        }))
+        (legacy / "unchanged.txt").write_text("keep this previous backup")
+        new = self.source / "custom_components" / rel.DOMAIN
+        (new / "manifest.json").write_text(json.dumps({
+            "domain": rel.DOMAIN, "version": "1.3.2",
+        }))
+        with patch.object(rel, "NEW", "1.3.2"):
+            paths = rel.paths(self.root, self.ledger, rel.NEW)
+            self.assertEqual(self.stage()["stage"], "READY")
+            self.assertFalse(legacy.exists())
+            saved = paths["staged"].parent / "legacy-1.2.0.backup"
+            self.assertEqual((saved / "unchanged.txt").read_text(),
+                             "keep this previous backup")
+            self.assertEqual(self.install()["stage"], "INSTALLED_NEEDS_RESTART")
+            self.assertNotEqual(paths["displaced"].parent, parent)
+            self.assertEqual(sorted(x.name for x in parent.iterdir()), [rel.DOMAIN])
+            self.assertEqual(rel.rollback(self.root, self.ledger, restore_storage=False)["status"],
+                             "ROLLBACK_FILES_RESTORED")
+            self.assertEqual(sorted(x.name for x in parent.iterdir()), [rel.DOMAIN])
+            self.assertTrue(saved.exists())
+
+    def test_133_pins_baseline_and_preserves_cold_rollback_layout(self):
+        self._assert_out_of_scan_patch_roundtrip("1.3.3")
+
+    def test_134_pins_baseline_and_preserves_cold_rollback_layout(self):
+        self._assert_out_of_scan_patch_roundtrip("1.3.4")
+
+    def test_135_pins_baseline_and_preserves_cold_rollback_layout(self):
+        self._assert_out_of_scan_patch_roundtrip("1.3.5")
+
+    def test_136_pins_baseline_and_preserves_cold_rollback_layout(self):
+        self._assert_out_of_scan_patch_roundtrip("1.3.6")
+
+    def _assert_out_of_scan_patch_roundtrip(self, version):
+        old, new, expected_init_sha = rel.RELEASE_PROFILES["patch-" + version]
+        self.assertEqual((old, new), ("1.3.0", version))
+        self.assertEqual(expected_init_sha, rel.RELEASE_PROFILES["patch-1.3.2"][2])
+        for directory, version in (
+            (self.component, old), (self.source / "custom_components" / rel.DOMAIN, new),
+        ):
+            (directory / "manifest.json").write_text(json.dumps({
+                "domain": rel.DOMAIN, "version": version,
+            }))
+        (self.source / "VERSION").write_text(new + "\n")
+        init = self.component / "__init__.py"
+        saved_init = init.read_bytes()
+        with (
+            patch.object(rel, "NEW", new),
+            patch.object(rel, "EXPECTED_OLD", old),
+            patch.object(rel, "EXPECTED_OLD_INIT_SHA256", rel.sha(saved_init)),
+        ):
+            self.assertEqual(self.stage()["stage"], "READY")
+            paths = rel.paths(self.root, self.ledger, new)
+            self.assertNotEqual(paths["staged"].parent, self.component.parent)
+            self.assertEqual(self.install()["stage"], "INSTALLED_NEEDS_RESTART")
+            self.assertEqual(sorted(x.name for x in self.component.parent.iterdir()), [rel.DOMAIN])
+            self.assertEqual(rel.verify(self.root, self.ledger, check_health=False)["status"],
+                             "PRODUCTION_VERIFY_PASS")
+            self.assertEqual(rel.rollback(self.root, self.ledger, restore_storage=False)["status"],
+                             "ROLLBACK_FILES_RESTORED")
+            self.assertEqual(rel.verify_rollback(self.root, self.ledger, check_health=False)["status"],
+                             "ROLLBACK_VERIFIED")
+            self.assertEqual(init.read_bytes(), saved_init)
+
+    def test_patch_transfer_refuses_an_unrecognized_duplicate_manifest(self):
+        parent = self.component.parent
+        duplicate = parent / ".unknown-backup"
+        duplicate.mkdir()
+        (duplicate / "manifest.json").write_bytes((self.component / "manifest.json").read_bytes())
+        with patch.object(rel, "NEW", "1.3.2"):
+            paths = rel.paths(self.root, self.ledger, rel.NEW)
+            with self.assertRaisesRegex(ValueError, "duplicate_venta_manifest_in_homeassistant_scan"):
+                rel.prepare_patch_transfer(self.root, paths)
+        self.assertTrue(duplicate.exists())
+        self.assertTrue(self.component.exists())
+
+    def test_patch_profile_checks_baseline_code_and_rechecks_at_install(self):
+        old, new, fingerprint = rel.RELEASE_PROFILES["patch-1.3.1"]
+        self.assertEqual((old, new), ("1.3.0", "1.3.1"))
+        self.assertEqual(len(fingerprint), 64)
+        baseline = self.component / "__init__.py"
+        expected = rel.sha(baseline.read_bytes())
+        rel.validate_live_code(self.component, expected)
+        self.stage()
+        baseline.write_text("DIFFERENT_COMPONENT")
+        with patch.object(rel, "EXPECTED_OLD_INIT_SHA256", expected):
+            with self.assertRaisesRegex(ValueError, "existing_code_fingerprint_mismatch"):
+                self.install()
+        self.assertEqual(rel.manifest_version(self.component / "manifest.json"),
+                         rel.EXPECTED_OLD)
+        self.assertFalse(rel.paths(self.root, self.ledger, rel.NEW)["displaced"].exists())
 
     def test_source_version_and_existing_bridge_are_exact(self):
         self.assertEqual(rel.source_version(self.source), rel.NEW)
@@ -166,6 +292,50 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "IDENTITY_DRIFT"):
             rel.verify(self.root, self.ledger, check_health=False)
 
+    def test_known_unstable_homekit_baseline_does_not_authorize_restart(self):
+        def sample(source="import", entity="media_player.synthetic", settings=None):
+            return json.dumps({"data": {"entries": [{
+                "entry_id": "synthetic", "domain": "homekit", "source": source,
+                "options": {"entity_config": {entity: settings or {}}},
+            }]}}).encode()
+
+        rel.check_homekit_yaml_boot_baseline(sample(settings={"name": "TV"}))
+        for field in sorted(rel.HOMEKIT_RUNTIME_MEDIA_FIELDS):
+            enriched = sample(settings={"name": "TV", field: "private-fixture"})
+            with self.assertRaisesRegex(ValueError, "^homekit_yaml_runtime_metadata_in_baseline$"):
+                rel.check_homekit_yaml_boot_baseline(enriched)
+            self.assertFalse(rel.protected_identity_matches(
+                enriched, sample(settings={"name": "TV"}), ".storage/core.config_entries"
+            ))
+        rel.check_homekit_yaml_boot_baseline(sample(source="user", settings={"model": "fixture"}))
+        rel.check_homekit_yaml_boot_baseline(sample(entity="sensor.synthetic", settings={"model": "fixture"}))
+        with self.assertRaisesRegex(ValueError, "homekit_yaml_boot_baseline_unreadable"):
+            rel.check_homekit_yaml_boot_baseline(b'{"data":{"entries":null}}')
+
+    def test_patch_refuses_runtime_fields_at_stage_and_if_they_appear_before_swap(self):
+        path = self.root / ".storage/core.config_entries"
+        fixture = json.loads(path.read_bytes())
+        row = fixture["data"]["entries"][0]
+        row["source"] = "import"
+        row["options"]["entity_config"] = {"media_player.synthetic": {"name": "TV"}}
+        live_unsafe = json.loads(json.dumps(fixture))
+        live_unsafe["data"]["entries"][0]["options"]["entity_config"]["media_player.synthetic"]["model"] = "derived"
+        with patch.object(rel, "PATCH_TRANSFER_VERSIONS", {rel.NEW}):
+            path.write_text(json.dumps(live_unsafe))
+            with self.assertRaisesRegex(ValueError, "homekit_yaml_runtime_metadata_in_baseline"):
+                self.stage()
+            self.assertFalse((self.ledger / rel.NEW).exists())
+            path.write_text(json.dumps(fixture))
+            self.stage()
+            path.write_text(json.dumps(live_unsafe))
+            with self.assertRaisesRegex(ValueError, "homekit_yaml_runtime_metadata_in_baseline"):
+                self.install()
+            row["options"]["entity_config"]["media_player.synthetic"]["name"] = "unexpected change"
+            path.write_text(json.dumps(fixture))
+            with self.assertRaisesRegex(ValueError, "protected_config_entries_changed_since_stage"):
+                self.install()
+        self.assertEqual(rel.manifest_version(self.component / "manifest.json"), rel.EXPECTED_OLD)
+
     def test_postboot_metadata_changes_do_not_trigger_rollback(self):
         entry_file = self.root / ".storage/core.config_entries"
         original = json.loads(entry_file.read_text())
@@ -187,6 +357,104 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(rel.verify(self.root, self.ledger, check_health=False)["status"],
                              "PRODUCTION_VERIFY_PASS")
+
+    def test_production_verify_observes_late_homekit_hash_drift(self):
+        self.stage()
+        self.install()
+        state = self.root / f".storage/homekit.{self.BRIDGE}.state"
+        saved = state.read_bytes()
+        now = 0
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+            if now >= 240:
+                data = json.loads(saved)
+                data["accessories_hash"] = "different_topology_or_order"
+                data["config_version"] += 1
+                state.write_text(json.dumps(data))
+        clock = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+        with patch.object(rel, "healthy", return_value=True), patch.object(rel, "time", clock):
+            with self.assertRaisesRegex(ValueError, "IDENTITY_DRIFT"):
+                rel.verify(self.root, self.ledger)
+        self.assertEqual(now, 240)
+        self.assertEqual(
+            rel.receipt(rel.paths(self.root, self.ledger, rel.NEW)["meta"])["status"],
+            "INSTALLED_NEEDS_RESTART",
+        )
+
+    def test_production_verify_waits_through_entire_stability_window(self):
+        self.stage()
+        self.install()
+        state = self.root / f".storage/homekit.{self.BRIDGE}.state"
+        saved = json.loads(state.read_text())
+        now = 0
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+            if now >= 240:
+                # Ordinary revision change, with unchanged HAP description.
+                state.write_text(json.dumps({
+                    **saved, "config_version": saved["config_version"] + 1,
+                }))
+        clock = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+        with patch.object(rel, "healthy", return_value=True), patch.object(rel, "time", clock):
+            result = rel.verify(self.root, self.ledger)
+        self.assertEqual(result["status"], "PRODUCTION_VERIFY_PASS")
+        self.assertEqual(now, 270)
+
+    def test_guard_classifies_hash_separately_and_never_uses_payload_values(self):
+        self.stage()
+        self.install()
+        relpath = f".storage/homekit.{self.BRIDGE}.state"
+        state = self.root / relpath
+        before = state.read_bytes()
+        data = json.loads(before)
+        data["accessories_hash"] = "do_not_print_this_hash_or_identifier"
+        data["config_version"] += 1
+        after = json.dumps(data).encode()
+        state.write_bytes(after)
+        with self.assertRaisesRegex(ValueError, "^IDENTITY_DRIFT_homekit_accessories_hash$"):
+            rel.verify(self.root, self.ledger, check_health=False)
+        evidence = rel.paths(self.root, self.ledger, rel.NEW)["base"] / "first_identity_drift"
+        self.assertEqual(evidence.read_bytes(), b"homekit_accessories_hash\n")
+        self.assertEqual(evidence.stat().st_mode & 0o777, 0o600)
+        data["private_key"] = "do_not_print_this_pairing_material"
+        state.write_bytes(json.dumps(data).encode())
+        with self.assertRaisesRegex(ValueError, "^IDENTITY_DRIFT_homekit_pairing_or_settings$"):
+            rel.verify(self.root, self.ledger, check_health=False)
+        self.assertEqual(evidence.read_bytes(), b"homekit_accessories_hash\n")
+        state.write_bytes(after)
+        self.assertEqual(rel.protected_identity_problem(before, json.dumps(data).encode(), relpath),
+                         "homekit_pairing_or_settings")
+        self.assertEqual(rel.protected_identity_problem(before, b"broken", relpath),
+                         "homekit_state_invalid")
+        self.assertEqual(rel.protected_identity_problem(before, None, relpath),
+                         "homekit_state_unreadable")
+        self.assertEqual(rel.protected_identity_problem(before, after, ".storage/core.config_entries"),
+                         "protected_config_entries")
+
+        with patch.object(rel.subprocess, "run", return_value=SimpleNamespace(
+            returncode=0, stdout="false",
+        )):
+            rel.rollback(self.root, self.ledger)
+        meta = rel.receipt(rel.paths(self.root, self.ledger, rel.NEW)["meta"])
+        self.assertEqual(meta["rollback_drift_categories"], ["homekit_accessories_hash"])
+        self.assertEqual(state.read_bytes(), before)
+        self.assertEqual(evidence.read_bytes(), b"homekit_accessories_hash\n")
+        self.assertEqual(rel.verify_rollback(self.root, self.ledger, check_health=False)["status"],
+                         "ROLLBACK_VERIFIED")
+
+    def test_first_drift_write_failure_does_not_change_guard_failure(self):
+        self.stage()
+        self.install()
+        state = self.root / f".storage/homekit.{self.BRIDGE}.state"
+        state.write_bytes(b"invalid")
+        with patch.object(rel.os, "link", side_effect=PermissionError("synthetic")), \
+                self.assertRaisesRegex(ValueError, "^IDENTITY_DRIFT_homekit_state_invalid$"):
+            rel.verify(self.root, self.ledger, check_health=False)
+        base = rel.paths(self.root, self.ledger, rel.NEW)["base"]
+        self.assertFalse((base / "first_identity_drift").exists())
+        self.assertEqual(list(base.glob(".identity-drift-*")), [])
 
     def test_homekit_pairing_change_still_fails_verify(self):
         self.stage()

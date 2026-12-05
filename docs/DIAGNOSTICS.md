@@ -12,7 +12,7 @@ response does not depend on logger verbosity. The service is read-only:
 it does **not** issue Tuya commands, reconnect devices, start a new HomeKit
 server, reset service counters or modify pairings.
 
-The output is a single JSON object with a **fixed schema**:
+The output is a single JSON object with these core fields:
 
 - `schema`: diagnostic schema version, currently `1`
 - `integration_version`, `home_assistant_version`, `localtuya_version`: sanitized version strings or `unknown`
@@ -26,12 +26,17 @@ The output is a single JSON object with a **fixed schema**:
 
 **No device identifiers, entity IDs, IP/MAC, token, local_key, pairing information, raw attributes or sensor measurements are included.** Diagnostics are generated locally and written to the HA log only when the service is called; no external telemetry.
 
-## Synthetic example (not a report from a real installation)
+The service also returns `homekit_layout_change`: `unchanged`, `aid_order_only`,
+`layout_changed`, or `unverified`. It compares the selected bridge with its
+first ready sample in the same HA process, without retaining its raw descriptor
+or reporting AIDs or IIDs. It does not relax installation or rollback checks.
+
+## Synthetic example of core fields (not a report from a real installation)
 
 ```json
 {
   "schema": 1,
-  "integration_version": "1.3.0",
+  "integration_version": "1.3.6",
   "home_assistant_version": "2026.11.1",
   "localtuya_version": "2026.10.0",
   "configuration": "complete",

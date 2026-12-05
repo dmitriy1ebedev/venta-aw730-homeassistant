@@ -88,13 +88,66 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Interactive migration is distinct from a second installation.
         # This never writes YAML, unloads HomeKit, or starts a second bridge.
         if self.hass.data.get(DOMAIN, {}).get("legacy_yaml"):
-            return await self.async_step_migrate_yaml(user_input)
+            return await self.async_step_existing_yaml()
         if self._already_installed():
             return self.async_abort(reason="single_instance_allowed")
 
         humidifiers, bridges = self._choices()
         if not humidifiers:
             return self.async_abort(reason="localtuya_humidifier_missing")
+        # Explicit legacy requests retain their original validation.
+        if user_input is not None and "bridge_entry_id" in user_input:
+            return await self.async_step_legacy_bridge(user_input)
+        # Native setup does not require a HomeKit bridge.
+        if user_input is not None:
+            humidifier = user_input.get("humidifier_entity")
+            if humidifier in humidifiers:
+                await self.async_set_unique_id(humidifier)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title="Venta AW730",
+                    data={"humidifier_entity": humidifier, "native_only": True},
+                )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema({
+                vol.Required("humidifier_entity"): vol.In(humidifiers),
+            }),
+            errors={"humidifier_entity": "invalid_humidifier"} if user_input is not None else {},
+        )
+
+    async def async_step_existing_yaml(self, user_input=None):
+        """Render the named menu step that HA validates before dispatching it."""
+        if self._async_current_entries():
+            return self.async_abort(reason="single_instance_allowed")
+        if not self.hass.data.get(DOMAIN, {}).get("legacy_yaml"):
+            return self.async_abort(reason="yaml_migration_unavailable")
+        return self.async_show_menu(
+            step_id="existing_yaml", menu_options=["native_from_legacy", "migrate_yaml"],
+        )
+
+    async def async_step_native_from_legacy(self, user_input=None):
+        """Create native entities for the same device without changing YAML/HomeKit."""
+        if self._async_current_entries():
+            return self.async_abort(reason="single_instance_allowed")
+        active = self.hass.data.get(DOMAIN, {})
+        legacy = active.get("legacy_yaml")
+        if not active.get("patched") or not isinstance(legacy, dict):
+            return self.async_abort(reason="yaml_migration_unavailable")
+        humidifier = legacy.get("humidifier_entity")
+        humidifiers, _bridges = self._choices()
+        if humidifier not in humidifiers:
+            return self.async_abort(reason="localtuya_humidifier_missing")
+        await self.async_set_unique_id(humidifier)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title="Venta AW730",
+            data={"humidifier_entity": humidifier, "native_only": True},
+        )
+
+    async def async_step_legacy_bridge(self, user_input=None):
+        """Retain the explicit legacy bridge workflow."""
+        humidifiers, bridges = self._choices()
         if not bridges:
             return self.async_abort(reason="homekit_bridge_missing")
 

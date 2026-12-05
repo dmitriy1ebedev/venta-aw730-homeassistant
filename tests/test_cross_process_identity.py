@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from scripts import ha_homekit_identity_smoke as identity
+from test_diagnostics import diag as layout
 
 
 def synthetic_first() -> dict:
@@ -85,6 +86,76 @@ class CrossProcessIdentityTests(unittest.TestCase):
         file.write_bytes(b"x" * 262145)
         with self.assertRaises(ValueError):
             identity._read_synthetic_state(file)
+
+
+class HAPClassificationTests(unittest.TestCase):
+    @staticmethod
+    def capture(*nodes):
+        from types import SimpleNamespace
+        def to_HAP(*, include_value):
+            assert include_value is False
+            return list(nodes)
+        return layout._capture_hap(SimpleNamespace(to_HAP=to_HAP))
+
+    @staticmethod
+    def node(aid, *, max_value=10):
+        return {
+            "aid": aid,
+            "services": [{"iid": 1, "type": "synthetic",
+                          "characteristics": [{"iid": 2, "maxValue": max_value}]}],
+        }
+
+    def test_runtime_baseline_is_scoped_and_not_replaced(self):
+        from types import SimpleNamespace
+        nodes = [self.node(i) for i in (1, 2, 3)]
+        def value_free(*, include_value):
+            assert include_value is False
+            return nodes
+
+        bridge = SimpleNamespace(to_HAP=value_free)
+        def debug_path_must_not_be_used(*_args, **_kwargs):
+            raise AssertionError("Driver HTTP serialization logs the descriptor")
+        driver = SimpleNamespace(accessory=bridge, get_accessories=debug_path_must_not_be_used)
+        homekit = SimpleNamespace(status=1, driver=driver, bridge=bridge)
+        entry = SimpleNamespace(domain="homekit", runtime_data=SimpleNamespace(homekit=homekit))
+        hass = SimpleNamespace(data={"venta_homekit_native": {}}, config_entries=SimpleNamespace(
+            async_get_entry=lambda ident: entry if ident == "fixture-only" else None,
+        ))
+        self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "unverified")
+        layout.remember_homekit_layout(hass, "fixture-only", ready_state=1)
+        self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "unchanged")
+        nodes[1], nodes[2] = nodes[2], nodes[1]
+        layout.remember_homekit_layout(hass, "fixture-only", ready_state=1)
+        self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "aid_order_only")
+        self.assertEqual(layout.homekit_layout_change(hass, "wrong-scope", ready_state=1), "unverified")
+        nodes.pop()
+        self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "layout_changed")
+        driver.accessory = object()
+        self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "unverified")
+
+    def test_outer_order_without_layout_change(self):
+        bridge, venta, other = (self.node(i) for i in (1, 2, 3))
+        base = self.capture(bridge, venta, other)
+        self.assertEqual(layout._classify_hap(base, self.capture(bridge, venta, other)), "unchanged")
+        self.assertEqual(layout._classify_hap(base, self.capture(bridge, other, venta)), "aid_order_only")
+
+    def test_metadata_change_is_never_certified_as_order_only(self):
+        bridge, venta, other = (self.node(i) for i in (1, 2, 3))
+        base = self.capture(bridge, venta, other)
+        self.assertEqual(
+            layout._classify_hap(base, self.capture(bridge, other, self.node(2, max_value=20))),
+            "layout_changed",
+        )
+        self.assertEqual(layout._classify_hap(base, self.capture(bridge, other)), "layout_changed")
+
+    def test_rejects_duplicate_ids_and_characteristic_values(self):
+        bridge, venta = self.node(1), self.node(2)
+        good = self.capture(bridge, venta)
+        self.assertIsNone(self.capture(bridge, venta, venta))
+        venta["services"][0]["characteristics"][0]["iid"] = 1
+        self.assertIsNone(self.capture(bridge, venta))
+        venta["services"][0]["characteristics"][0].update(iid=2, value="not_allowed")
+        self.assertEqual(layout._classify_hap(good, self.capture(bridge, venta)), "unverified")
 
 
 if __name__ == "__main__":

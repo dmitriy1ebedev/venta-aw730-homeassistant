@@ -1,3 +1,14 @@
+enable_native_entities:
+  name: Add native Venta entities without migrating HomeKit
+  description: Creates the native config entry only for the existing YAML-linked device. Requires a Home Assistant administrator.
+  fields:
+    humidifier_entity:
+      name: Existing LocalTuya humidifier
+      required: true
+      selector:
+        entity:
+          domain: humidifier
+
 reload_venta:
   name: Reload Venta AW730
   description: >-

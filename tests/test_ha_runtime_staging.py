@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from scripts.build_release import COMPONENT, ReleaseValidationError, build_archive
+from scripts.build_release import COMPONENT, ReleaseValidationError, build_archive, release_version
 from scripts.stage_ha_runtime import FAKE_HA_CONFIG, stage
 
 
@@ -18,7 +18,7 @@ class HARuntimeStagingTests(unittest.TestCase):
             build_archive(archive)
             config = root / "isolated-config"
             report = stage(archive, config)
-            self.assertEqual(report["component_version"], "1.3.0")
+            self.assertEqual(report["component_version"], release_version())
             self.assertTrue(report["no_device_credentials"])
             self.assertTrue((config / COMPONENT / "manifest.json").exists())
             self.assertEqual((config / "configuration.yaml").read_text(), FAKE_HA_CONFIG)

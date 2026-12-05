@@ -1,6 +1,8 @@
 """P02.3 diagnostics: no secrets, safe reconnect recovery, no device writes."""
 from __future__ import annotations
 
+from scripts.build_release import release_version
+
 import importlib.util
 import json
 import tempfile
@@ -85,7 +87,7 @@ class DiagnosticsContractTests(unittest.TestCase):
     def test_healthy_baseline_includes_only_allowlisted_versions_and_status(self):
         report = self.collect()
         self.assertEqual(report["schema"], 1)
-        self.assertEqual(report["integration_version"], "1.3.0")
+        self.assertEqual(report["integration_version"], release_version())
         self.assertEqual(report["home_assistant_version"], "2026.11.1")
         self.assertEqual(report["localtuya_version"], "2026.10.0")
         self.assertEqual(report["configuration"], "complete")
