@@ -70,6 +70,7 @@ This fixture is compared with the actual diagnostic function by CI. A beta versi
 | `check_localtuya_configuration` | LocalTuya has no config entry; check whether it is configured (this alone does not mean not installed) |
 | `check_localtuya_load_state` | Existing LocalTuya config entry is not loaded; review its HA integration error before changing it |
 | `check_localtuya_connection_logs` | The humidifier is missing/unavailable/unknown; inspect redacted LocalTuya coordinator logs and confirm one LAN client |
+| `check_localtuya_mode_mapping` | The powered source does not report a mapped mode; compare source and native state first |
 | `check_existing_homekit_bridge` | Check the existing HomeKit Bridge runtime; avoid unpairing/recreating it |
 | `check_missing_linked_entities` | Some fan, LED, brightness or sensor entities are not available; check LocalTuya device configuration first |
 
@@ -79,6 +80,14 @@ logs and router observations from the same interval. The service does **not**
 keep an outage history or automatically identify the origin of a handshake
 timeout. A router showing a device online does not prove that Tuya LAN is
 responding.
+
+## Power is on but the mode is `unknown`
+
+The supported-mode list describes configuration, not the current mode. First compare the source LocalTuya humidifier and Venta in the same Home Assistant snapshot. If the source is fresh and reports a mapped mode while Venta does not, investigate the Venta projection. If the source itself reports `unknown`, the native card cannot establish the appliance mode from that attribute.
+
+The bundled AW730 template uses datapoint 24 with `normal` → Manual, `automatic` → Auto, and `sleep` → Sleep. Only if the running mapping and existing cache can be inspected without collecting credentials, distinguish an absent DP, a key-type mismatch (for example 24 vs `"24"`), and an unmapped value. These are different hypotheses, not a reason to remap the device. Do not start a second Tuya connection, request a full LocalTuya device diagnostics dump, or change mode when the original setting is unknown and cannot be restored.
+
+**По-русски:** если мойка включена, но режим `unknown`, сначала сравните нативную карточку с исходной сущностью LocalTuya. Список режимов не подтверждает текущий режим. В шаблоне AW730 используется DP 24; отсутствие значения, несовпадение типа ключа или неизвестное значение проверяются отдельно, только по уже доступному локальному кэшу без секретов. Не открывайте второе подключение и не переключайте режим без известного значения для отката.
 
 ## Regression coverage and scope
 
