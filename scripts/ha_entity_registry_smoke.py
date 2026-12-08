@@ -354,6 +354,27 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
                     await hass.async_block_till_done()
                     restored = hass.states.get(native_id)
                     assert restored.state == "on" and restored.attributes["humidity"] == 60
+                    from homeassistant.components.humidifier import HumidifierEntityFeature
+                    assert restored.attributes["supported_features"] & HumidifierEntityFeature.MODES
+
+                    # A reachable source can temporarily report no modes.
+                    # Update humidity as well so a stale state cannot pass.
+                    without_modes = {
+                        key: value for key, value in attrs.items()
+                        if key not in ("available_modes", "mode")
+                    }
+                    hass.states.async_set(source_id, "on", {**without_modes, "humidity": 65})
+                    await hass.async_block_till_done()
+                    partial = hass.states.get(native_id)
+                    assert partial.state == "on" and partial.attributes["humidity"] == 65
+                    assert not (partial.attributes.get("supported_features", 0) & HumidifierEntityFeature.MODES)
+                    assert not partial.attributes.get("available_modes")
+
+                    hass.states.async_set(source_id, "on", {**attrs, "humidity": 60})
+                    await hass.async_block_till_done()
+                    complete = hass.states.get(native_id)
+                    assert complete.state == "on" and complete.attributes["humidity"] == 60
+                    assert complete.attributes["supported_features"] & HumidifierEntityFeature.MODES
                     assert native_registry() == before
 
                 await check_source_transition()
@@ -368,7 +389,8 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
                 assert all(registry.async_get(key) == row for key, row in original_registry.items())
                 await check_source_transition()
                 return {"native_only_unload_setup": True, "stable_native_entities": len(before[1]),
-                        "native_only_source_disconnect_recovery": True}
+                        "native_only_source_disconnect_recovery": True,
+                        "native_only_mode_capability_recovery": True}
 
             core_roles = ("humidifier", "fan", "led", "brightness", "temperature", "humidity")
             values = {role + "_entity": roles[role] for role in core_roles}
