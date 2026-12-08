@@ -247,7 +247,7 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
             "unique_id": None, "version": 1,
         }
 
-    async def exercise(root: Path):
+    async def exercise(root: Path, *, native_only=False):
         hass = HomeAssistant(str(root))
         hass.config.skip_pip = True
         loader.async_setup(hass)
@@ -291,11 +291,21 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
             from custom_components.venta_homekit_native.native_control import COLORS, EXTRA_DOMAINS, _role_fingerprint
             specifications.update(led_color=("select", "purple", {"options": list(COLORS)}),
                 hybrid=("switch", "off", {}), rh_offset=("number", "0", {"min": -10, "max": 10, "step": 1, "unit_of_measurement": "%"}))
-            for domain in ("humidifier", "fan", "light", "sensor", "switch", "select", "number"):
+            domains = ("humidifier", "fan", "light", "sensor", "switch", "select", "number")
+            if native_only:
+                from custom_components.venta_homekit_native.model_profiles import AW730
+
+                specifications["filter_reset"] = ("button", "unknown", {})
+                domains = (*domains, "button")
+            for domain in domains:
                 assert await setup.async_setup_component(hass, domain, {})
             for role, (domain, state, attrs) in specifications.items():
+                unique_id = "ci-" + role
+                if native_only and role in ("humidifier", "led", "brightness", "fan"):
+                    profile_role = "power" if role == "humidifier" else role
+                    unique_id = "local_ci_fixture_" + AW730.entity(profile_role).dp
                 row = registry.async_get_or_create(
-                    domain, "localtuya", "ci-" + role,
+                    domain, "localtuya", unique_id,
                     config_entry=source, device_id=physical.id,
                     suggested_object_id="ci_source_" + role,
                     original_device_class=attrs.get("device_class"),
@@ -303,6 +313,39 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
                 roles[role] = row.entity_id
                 original_registry[row.entity_id] = row
                 hass.states.async_set(row.entity_id, state, attrs)
+            if native_only:
+                hass.config_entries.async_update_entry(
+                    entry, data={"native_only": True, "humidifier_entity": roles["humidifier"]},
+                )
+                hass.config.components.add(venta.DOMAIN)
+                # Drive the actual config-entry manager. No HAP setup,
+                # production credentials, or LocalTuya client is needed.
+                assert await hass.config_entries.async_setup(entry.entry_id)
+                await hass.async_block_till_done()
+
+                def native_registry():
+                    cards = dr.async_entries_for_config_entry(devices, entry.entry_id)
+                    assert len(cards) == 1 and cards[0].id != physical.id
+                    rows = er.async_entries_for_config_entry(registry, entry.entry_id)
+                    assert len(rows) == len(specifications) + 1
+                    assert {row.domain for row in rows} == {
+                        "humidifier", "light", "sensor", "switch", "select", "number", "button",
+                    }
+                    assert all(row.device_id == cards[0].id and row.platform == venta.DOMAIN for row in rows)
+                    return cards[0].id, {row.entity_id: row.unique_id for row in rows}
+
+                before = native_registry()
+                assert await hass.config_entries.async_unload(entry.entry_id)
+                await hass.async_block_till_done()
+                assert all(hass.states.get(key) is None or hass.states.get(key).state == "unavailable"
+                           for key in before[1]), "Venta left an active entity after unload"
+                assert all(registry.async_get(key) == row for key, row in original_registry.items())
+                assert await hass.config_entries.async_setup(entry.entry_id)
+                await hass.async_block_till_done()
+                assert native_registry() == before, "Venta identities changed after unload/setup"
+                assert all(registry.async_get(key) == row for key, row in original_registry.items())
+                return {"native_only_unload_setup": True, "stable_native_entities": len(before[1])}
+
             core_roles = ("humidifier", "fan", "led", "brightness", "temperature", "humidity")
             values = {role + "_entity": roles[role] for role in core_roles}
             values.update(bridge_title="homekit", bridge_entry_id=bridge.entry_id, confirmed_unclassified=[])
@@ -510,14 +553,17 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
         shutil.copytree(config / "custom_components", root / "custom_components")
         storage = root / ".storage"
         storage.mkdir()
-        (storage / "core.config_entries").write_text(json.dumps({
-            "version": 1, "minor_version": 5, "key": "core.config_entries",
-            "data": {"entries": [
-                fixture_entry("ci-localtuya", "localtuya"),
-                fixture_entry("ci-venta", "venta_homekit_native"),
-                fixture_entry("ci-homekit", "homekit", disabled_by="user"),
-            ]},
-        }), encoding="utf-8")
+        def seed_entries():
+            (storage / "core.config_entries").write_text(json.dumps({
+                "version": 1, "minor_version": 5, "key": "core.config_entries",
+                "data": {"entries": [
+                    fixture_entry("ci-localtuya", "localtuya"),
+                    fixture_entry("ci-venta", "venta_homekit_native"),
+                    fixture_entry("ci-homekit", "homekit", disabled_by="user"),
+                ]},
+            }), encoding="utf-8")
+
+        seed_entries()
         result = asyncio.run(asyncio.wait_for(exercise(root), timeout=120))
         if browser_fixture is not None:
             capture = json.loads((root / "native-browser-states.json").read_text())
@@ -527,6 +573,10 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
                 "ci-localtuya", "ci-venta", "ci-homekit"}
             assert len(capture["entities"]) == 13
             browser_fixture.write_text(json.dumps(capture), encoding="utf-8")
+        (storage / "core.device_registry").unlink(missing_ok=True)
+        (storage / "core.entity_registry").unlink(missing_ok=True)
+        seed_entries()
+        result.update(asyncio.run(asyncio.wait_for(exercise(root, native_only=True), timeout=120)))
         return result
 
 
