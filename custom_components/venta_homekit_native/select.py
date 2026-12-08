@@ -24,3 +24,7 @@ class VentaEntity(Proxy, SelectEntity):
         if option not in self.options:
             raise HomeAssistantError("Unsupported Venta option")
         await self.call("select_option", option=option)
+        await self.wait_for_readback(
+            lambda state: state.state == option,
+            "Venta did not confirm the requested option",
+        )

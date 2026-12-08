@@ -27,6 +27,8 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
                 HumidifierEntityFeature=types.SimpleNamespace(MODES=1)),
             "homeassistant.components.number": mod(
                 "homeassistant.components.number", NumberEntity=type("Number", (), {})),
+            "homeassistant.components.select": mod(
+                "homeassistant.components.select", SelectEntity=type("Select", (), {})),
             "_venta_proxy_fixture.native_runtime": mod(
                 "_venta_proxy_fixture.native_runtime", device_info=lambda entry: None),
         }
@@ -45,6 +47,10 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
                 "_venta_proxy_fixture.number", path.with_name("number.py"))
             self.number = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(self.number)
+            spec = importlib.util.spec_from_file_location(
+                "_venta_proxy_fixture.select", path.with_name("select.py"))
+            self.select = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.select)
         self.entry = types.SimpleNamespace(data={"humidifier_entity": "humidifier.venta"})
 
     @staticmethod
@@ -216,4 +222,46 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         call.side_effect = replace_source
         with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
             await device.async_set_native_value(56)
+        call.assert_awaited_once()
+
+    def select_fixture(self, role, current, options):
+        root, source = self.row("humidifier.venta"), self.row("select." + role)
+        entry = types.SimpleNamespace(data=self.entry.data, entry_id="test")
+        device = self.select.VentaEntity(entry, source, root)
+        call = AsyncMock()
+        record = types.SimpleNamespace(state=current, attributes={"options": options})
+        registry = {row.entity_id: row for row in (root, source)}
+        device.hass = types.SimpleNamespace(async_get=registry.get,
+            states=types.SimpleNamespace(get=lambda entity: record if entity == source.entity_id else None),
+            services=types.SimpleNamespace(async_call=call))
+        return device, call, record, registry
+
+    async def test_led_select_reports_missing_readback_without_other_writes(self):
+        for role, old, target in [("led_brightness", "8", "7"), ("led_color", "AQI", "blue")]:
+            with self.subTest(role=role):
+                device, call, record, _ = self.select_fixture(role, old, [old, target])
+                with patch.object(self.proxy, "_READBACK_TIMEOUT", 0.02):
+                    with self.assertRaisesRegex(RuntimeError, "did not confirm"):
+                        await device.async_select_option(target)
+                call.assert_awaited_once_with("select", "select_option",
+                    {"entity_id": device.source, "option": target}, blocking=True)
+                self.assertEqual(record.state, old)
+
+    async def test_select_waits_for_delayed_confirmation(self):
+        device, call, record, _ = self.select_fixture("speed", "1", ["1", "2"])
+        async def change_state(*args, **kwargs):
+            asyncio.get_running_loop().call_later(0.01, setattr, record, "state", "2")
+        call.side_effect = change_state
+        await device.async_select_option("2")
+        self.assertEqual(device.current_option, "2")
+        call.assert_awaited_once()
+
+    async def test_select_rejects_replaced_source_after_dispatch(self):
+        device, call, record, registry = self.select_fixture("led_color", "AQI", ["AQI", "blue"])
+        async def replace_source(*args, **kwargs):
+            registry[device.source].unique_id = "replacement"
+            record.state = "blue"
+        call.side_effect = replace_source
+        with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
+            await device.async_select_option("blue")
         call.assert_awaited_once()
