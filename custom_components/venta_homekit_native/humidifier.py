@@ -49,7 +49,8 @@ class VentaHumidifier(Proxy, HumidifierEntity):
 
     @property
     def supported_features(self):
-        return HumidifierEntityFeature.MODES if self.available_modes else 0
+        # Home Assistant uses membership checks on this flag even while offline.
+        return HumidifierEntityFeature.MODES if self.available_modes else HumidifierEntityFeature(0)
 
     # Service routing and binding checks come from Proxy.
     async def async_turn_on(self, **kwargs):
