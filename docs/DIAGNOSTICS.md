@@ -22,6 +22,7 @@ The output is a single JSON object with these core fields:
 - `linked_entities`: only availability statuses for fan, LED, brightness, temperature and humidity
 - `homekit_bridge`: `ready`, `not_ready`, `not_found`, `not_configured` or `unknown`
 - `recommendation`: one of the codes below
+- `source_mode`: allow-listed status from the linked HA humidifier. A powered unit with missing, unknown or unrecognized mode may get `check_localtuya_mode_mapping`. This is not a diagnosis of a particular data point. The raw mode, available options, and LocalTuya configuration are never exported.
 - `protocol_error`: currently always `not_available_from_entity_state`; the service **cannot** infer Tuya handshake failures from entity states alone
 
 **No device identifiers, entity IDs, IP/MAC, token, local_key, pairing information, raw attributes or sensor measurements are included.** Diagnostics are generated locally and written to the HA log only when the service is called; no external telemetry.
@@ -42,6 +43,7 @@ or reporting AIDs or IIDs. It does not relax installation or rollback checks.
   "configuration": "complete",
   "localtuya": "loaded",
   "humidifier": "off",
+  "source_mode": "not_applicable",
   "linked_entities": {
     "fan": "available", "led": "available", "brightness": "available",
     "temperature": "available", "humidity": "available"

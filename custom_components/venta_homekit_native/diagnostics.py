@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any
 
 _STATUS = {"on", "off", "unavailable", "unknown"}
@@ -44,6 +45,29 @@ def _entity_status(states: Any, entity_id: Any, *, is_device: bool = False) -> s
     if is_device:
         return value if value in _STATUS else "other"
     return "unavailable" if value in ("unavailable", "unknown") else "available"
+
+
+def _source_mode_status(states: Any, source: Any, power: str) -> str:
+    """Classify cached mode evidence without exposing raw attributes."""
+    if power != "on":
+        return "not_applicable"
+    try:
+        attrs = getattr(states.get(source), "attributes", None)
+    except (AttributeError, KeyError, TypeError):
+        return "missing"
+    if not isinstance(attrs, Mapping):
+        return "missing"
+    mode = attrs.get("mode")
+    if mode is None:
+        return "missing"
+    if not isinstance(mode, str):
+        return "unrecognized"
+    if mode in ("unknown", "unavailable"):
+        return "unknown"
+    choices = attrs.get("available_modes")
+    if mode not in ("Auto", "Manual", "Sleep") or not isinstance(choices, (list, tuple)):
+        return "unrecognized"
+    return "reported" if mode in choices else "unrecognized"
 
 
 def _localtuya_status(entries: Any) -> str:
@@ -142,6 +166,7 @@ def collect_diagnostics(
     )
     linked = {key: _entity_status(hass.states, entity_ids.get(key)) for key in _LINKED}
     bridge = _bridge_status(hass, bridge_entry_id, homekit_ready_state)
+    source_mode = _source_mode_status(hass.states, entity_ids.get("humidifier"), humidifier)
 
     if config_state != "complete":
         recommendation = "review_venta_configuration"
@@ -155,6 +180,8 @@ def collect_diagnostics(
         recommendation = "check_existing_homekit_bridge"
     elif any(value != "available" for value in linked.values()):
         recommendation = "check_missing_linked_entities"
+    elif source_mode in ("missing", "unknown", "unrecognized"):
+        recommendation = "check_localtuya_mode_mapping"
     else:
         recommendation = "none"
 
@@ -166,6 +193,7 @@ def collect_diagnostics(
         "configuration": config_state,
         "localtuya": localtuya,
         "humidifier": humidifier,
+        "source_mode": source_mode,
         "linked_entities": linked,
         "homekit_bridge": bridge,
         "native_ui": native_ui_status(hass),
