@@ -356,6 +356,25 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
             assert all(row.device_id == card.id for row in projections.values())
             assert all(registry.async_get(key) == row for key, row in original_registry.items())
 
+            # Exercise replay after real platform forwarding: an idempotent
+            # setup must keep the existing controller and registry identities.
+            async with asyncio.timeout(45):
+                with patch.object(venta, "async_setup", side_effect=AssertionError("replayed HAP setup")), patch.object(
+                    type(hass.config_entries), "async_forward_entry_setups",
+                    side_effect=AssertionError("replayed native platform forwarding"),
+                ):
+                    async with entry.setup_lock:
+                        assert await venta.async_setup_entry(hass, entry)
+                await hass.async_block_till_done()
+            assert hass.data[venta.DOMAIN] is active
+            assert [row.id for row in dr.async_entries_for_config_entry(devices, entry.entry_id)] == [card.id]
+            replayed = er.async_entries_for_config_entry(registry, entry.entry_id)
+            assert len(replayed) == len(projections)
+            assert {row.entity_id: row.unique_id for row in replayed} == {
+                row.entity_id: row.unique_id for row in projections.values()
+            }
+            assert all(registry.async_get(key) == row for key, row in original_registry.items())
+
             def native_state(role):
                 return hass.states.get(projections["native_" + role].entity_id)
 
@@ -481,7 +500,7 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
             return {"real_platform_entities": len(projections), "native_service_dispatch": True,
                     "source_registry_unchanged": True, "unavailable_propagates": True,
                     "synthetic_service_calls": len(calls), "physical_device_calls": 0,
-                    "runtime_export_guard": True}
+                    "runtime_export_guard": True, "native_platform_setup_replay": True}
         finally:
             await hass.async_stop(force=True)
             sys.path.remove(str(root))
