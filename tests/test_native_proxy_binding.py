@@ -1,4 +1,5 @@
 """Binding guards for synthetic LocalTuya entity registries."""
+import asyncio
 import importlib.util
 from pathlib import Path
 import sys
@@ -21,6 +22,9 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
                 "homeassistant.helpers.event", async_track_state_change_event=lambda *a: None),
             "homeassistant.exceptions": mod(
                 "homeassistant.exceptions", HomeAssistantError=RuntimeError),
+            "homeassistant.components.humidifier": mod(
+                "homeassistant.components.humidifier", HumidifierEntity=type("Humidifier", (), {}),
+                HumidifierEntityFeature=types.SimpleNamespace(MODES=1)),
             "_venta_proxy_fixture.native_runtime": mod(
                 "_venta_proxy_fixture.native_runtime", device_info=lambda entry: None),
         }
@@ -30,6 +34,11 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         self.proxy = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, modules):
             spec.loader.exec_module(self.proxy)
+            sys.modules[spec.name] = self.proxy
+            spec = importlib.util.spec_from_file_location(
+                "_venta_proxy_fixture.humidifier", path.with_name("humidifier.py"))
+            self.humidifier = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.humidifier)
         self.entry = types.SimpleNamespace(data={"humidifier_entity": "humidifier.venta"})
 
     @staticmethod
@@ -119,3 +128,45 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         await proxy._registry_changed(types.SimpleNamespace(data={"entity_id":"switch.new",
                                                                   "old_entity_id":proxy.source}))
         proxy.async_write_ha_state.assert_called_once()
+
+
+    def humidity_fixture(self, power):
+        root = self.row("humidifier.venta")
+        entry = types.SimpleNamespace(data=self.entry.data, entry_id="test")
+        device = self.humidifier.VentaHumidifier(entry, root)
+        call = AsyncMock()
+        record = types.SimpleNamespace(state=power, attributes={"humidity": 55})
+        registry = {root.entity_id: root}
+        device.hass = types.SimpleNamespace(async_get=registry.get,
+            states=types.SimpleNamespace(get=lambda _: record),
+            services=types.SimpleNamespace(async_call=call))
+        return device, call, record, registry
+
+    async def test_humidity_requires_readback_and_never_switches_power(self):
+        device, call, record, _ = self.humidity_fixture("off")
+        with patch.object(self.humidifier, "_HUMIDITY_TIMEOUT", 0.02, create=True):
+            with self.assertRaisesRegex(RuntimeError, "did not confirm"):
+                await device.async_set_humidity(56)
+        call.assert_awaited_once_with("humidifier", "set_humidity",
+            {"entity_id": device.source, "humidity": 56}, blocking=True)
+        self.assertEqual((record.state, record.attributes["humidity"]), ("off", 55))
+
+    async def test_humidity_waits_for_delayed_confirmation(self):
+        device, call, record, _ = self.humidity_fixture("on")
+        async def change_state(*args, **kwargs):
+            asyncio.get_running_loop().call_later(
+                0.01, record.attributes.update, {"humidity": 56})
+        call.side_effect = change_state
+        await device.async_set_humidity(56)
+        self.assertEqual(record.attributes["humidity"], 56)
+        call.assert_awaited_once()
+
+    async def test_humidity_rejects_replaced_source_after_dispatch(self):
+        device, call, record, registry = self.humidity_fixture("on")
+        async def replace_source(*args, **kwargs):
+            registry[device.source].unique_id = "replacement"
+            record.attributes["humidity"] = 56
+        call.side_effect = replace_source
+        with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
+            await device.async_set_humidity(56)
+        call.assert_awaited_once()

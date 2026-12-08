@@ -1,7 +1,12 @@
 """Native Venta humidifier backed by the existing HA transport."""
+import asyncio
+
 from homeassistant.components.humidifier import HumidifierEntity, HumidifierEntityFeature
 from homeassistant.exceptions import HomeAssistantError
 from .proxy import Proxy, is_bound_root, source_root
+
+_HUMIDITY_TIMEOUT = 6.0
+_HUMIDITY_POLL_INTERVAL = 0.1
 
 async def async_setup_entry(hass, entry, async_add_entities):
     if (entry.data.get("native_only") is not True
@@ -62,6 +67,22 @@ class VentaHumidifier(Proxy, HumidifierEntity):
         if not 30 <= humidity <= 70:
             raise HomeAssistantError("Humidity outside Venta range")
         await self.call("set_humidity", humidity=humidity)
+        # A completed LocalTuya service call does not confirm that AW730
+        # applied the setpoint. Read cached HA state, without sending retries
+        # or turning on a unit that was deliberately left off.
+        try:
+            async with asyncio.timeout(_HUMIDITY_TIMEOUT):
+                while True:
+                    state = self.source_state
+                    if state is None or state.state not in ("on", "off"):
+                        raise HomeAssistantError("Venta transport unavailable")
+                    if state.attributes.get("humidity") == humidity:
+                        return
+                    await asyncio.sleep(_HUMIDITY_POLL_INTERVAL)
+        except TimeoutError as exc:
+            raise HomeAssistantError(
+                "Venta did not confirm the requested target humidity"
+            ) from exc
 
     async def async_set_mode(self, mode):
         if mode not in self.available_modes:
