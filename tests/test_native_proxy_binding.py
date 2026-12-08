@@ -265,3 +265,35 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
             await device.async_select_option("blue")
         call.assert_awaited_once()
+
+    async def test_mode_reports_unconfirmed_without_power_cycle(self):
+        device, call, record, _ = self.humidity_fixture("on")
+        record.attributes.update(mode="unknown", available_modes=["Auto", "Manual", "Sleep"])
+        with patch.object(self.proxy, "_READBACK_TIMEOUT", 0.02):
+            with self.assertRaisesRegex(RuntimeError, "did not confirm the requested mode"):
+                await device.async_set_mode("Auto")
+        call.assert_awaited_once_with("humidifier", "set_mode",
+            {"entity_id": device.source, "mode": "Auto"}, blocking=True)
+        self.assertEqual((record.state, record.attributes["mode"]), ("on", "unknown"))
+
+    async def test_mode_waits_for_delayed_confirmation(self):
+        device, call, record, _ = self.humidity_fixture("on")
+        record.attributes.update(mode="Manual", available_modes=["Auto", "Manual", "Sleep"])
+        async def change_state(*args, **kwargs):
+            asyncio.get_running_loop().call_later(
+                0.01, record.attributes.update, {"mode": "Sleep"})
+        call.side_effect = change_state
+        await device.async_set_mode("Sleep")
+        self.assertEqual(device.mode, "Sleep")
+        call.assert_awaited_once()
+
+    async def test_mode_ignores_reply_after_source_is_replaced(self):
+        device, call, record, registry = self.humidity_fixture("on")
+        record.attributes.update(mode="Manual", available_modes=["Auto", "Manual", "Sleep"])
+        async def replace_source(*args, **kwargs):
+            registry[device.source].unique_id = "replacement"
+            record.attributes["mode"] = "Auto"
+        call.side_effect = replace_source
+        with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
+            await device.async_set_mode("Auto")
+        call.assert_awaited_once()

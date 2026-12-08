@@ -75,3 +75,8 @@ class VentaHumidifier(Proxy, HumidifierEntity):
         if mode not in self.available_modes:
             raise HomeAssistantError("Unsupported Venta mode")
         await self.call("set_mode", mode=mode)
+        await self.wait_for_readback(
+            lambda state: state.attributes.get("mode") == mode,
+            "Venta did not confirm the requested mode",
+            allowed_states=("on", "off"),
+        )
