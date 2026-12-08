@@ -1,0 +1,98 @@
+# Changelog
+
+## 1.3.6 (2026-12-05)
+
+Private, guard-protected Home Assistant candidate.
+
+- Restore the 1.3.0 one-accessory HomeKit startup reload, after the selected
+  Venta accessory is present, even if the instance is already enhanced.
+- Exercise the real HomeKit removal/recreation and PyHAP hash against a
+  reverse-order fixture. Do not ignore a mismatched raw HomeKit hash, AID or IID.
+
+## 1.3.5 (2026-12-05)
+
+Unpublished acceptance candidate; not installed on the production Home Assistant.
+
+- Keep the 1.3.4 LocalTuya binding fix.
+- Check every imported HomeKit bridge for known runtime-only media metadata
+  before staging and before swapping files. The HA 2026.11.1 YAML re-import
+  reproducer runs in CI, without a network or pairing.
+- Recheck protected config entries between staging and install. The original
+  AID, IID, protected settings, and rollback criteria remain in force.
+
+## 1.3.4 (2026-12-04)
+
+Private acceptance candidate; not published or installed on the live system.
+
+- Stop native humidifier and proxy commands when the registered LocalTuya
+  source is missing, disabled or replaced, even if a cached state says online.
+- Recheck registry changes without replacing the native humidifier's identity.
+- Add an isolated Home Assistant recovery and synthetic readback gate.
+- Retain the explicit 1.3.0 rollback, fresh backup and HomeKit identity guards.
+
+## 1.3.3 (2026-12-04)
+
+Private diagnostic candidate; not published. A guarded Home Assistant
+canary restored 1.3.0 after a protected state check failed.
+
+- Added category-only HomeKit layout diagnostics, compared to the same
+  bridge's initial in-memory sample, without logging descriptors.
+- Wait for the configured accessory before requesting its targeted reload.
+- Retained identity checks, native backup and isolated installation staging.
+
+## 1.3.2 (2026-12-04)
+
+- Keep staged code and rollback copies outside the Home Assistant
+  custom integration scan, preventing duplicate Venta manifests.
+- Preserve the previous backup directory in a private location before
+  starting the candidate. Keep exact backup and rollback checks.
+
+## 1.3.1 (2026-12-04)
+
+- Avoid a redundant cold-start HomeKit accessory reload if Venta was
+  already built on the selected bridge.
+- Restore an unloaded native entry once after Home Assistant startup and
+  register native LED brightness only for the matching AW730 datapoints.
+- Physical LED readback and production acceptance are still pending.
+
+## 1.3.0 (2026-11-27)
+- Add optional read-only service advisories for AW730 water level and filter, cleaning and service intervals; guard startup/unavailable transitions and require repeated relevant events. Never reset a maintenance counter automatically.
+- Add an optional local Lovelace dashboard and history for humidity, PM2.5, temperature, fan and water level (separate manual dashboard assets).
+- Define an explicit AW730 Tuya LAN 3.4 model profile and validate the existing template digest and DP contract; reject unsupported models and protocols.
+- Harden HomeKit fan and LED command validation, reject unavailable or malformed requests, and prioritize explicit Auto over simultaneous positive manual speed; preserve HomeKit identities and LocalTuya/Yaha bindings.
+- Extend RU/EN support documentation and isolated real Home Assistant/PyHAP, browser, recorder and compatibility tests (2026.11.1, 2026.11.2, 2026.11.3 and 2026.12.0b0).
+- Retain LocalTuya. Additional hardware models and live service-counter/platform command acceptance remain tracked in issues #41/#43.
+
+## 1.2.0 (2026-11-23)
+- Introduce guarded Home Assistant config_flow, device-bound entity registry discovery and staged YAML→UI migration with preserved existing HomeKit bridge identity.
+- Add non-applying Options review, explicit backup/restart-bound Reconfigure and fail-closed Repairs for missing original bindings.
+- Preserve existing seven-key YAML installations without automatic migration, re-pairing or HomeKit bridge reload.
+- Validate HomeKit/PyHAP identity in HA 2026.11.1/2026.11.2, six independent real HA cold starts, YAML rollback and private backup restoration.
+- Route only the configured Venta entity to the enhanced HomeKit class; preserve native classes for other humidifiers and fail closed on incompatible HomeKit/PyHAP APIs.
+- Provide the read-only `venta_homekit_native.log_diagnostics` service with sanitized version, entity availability and bridge status; do not infer protocol handshake failures from entity states.
+- Keep sensitive HA snapshots, HomeKit pairing material and LocalTuya keys on the owner's host; never distribute them in CI or release packages.
+
+## 1.0.4 (2026-11-22)
+- Automatically reconcile managed LocalTuya templates when Venta starts after a Marketplace update; preserve customized templates and back up a prior managed version before replacement.
+- Track managed template SHA-256 in Home Assistant `.storage`; do not rewrite already configured LocalTuya devices, their entity IDs or credentials.
+- Align GitHub/GitVerse CI jobs with the capabilities of their runners: Python checks on both, HACS and hassfest on compatible GitHub runners.
+
+## 1.0.3 (2026-11-22)
+- Introduce original Venta vector branding and a wider, redesigned bilingual README presentation.
+- No change to device DP mappings or existing HomeKit accessory identity.
+
+## 1.0.2 (2026-11-22)
+- Add validated Home Assistant YAML configuration schema and document the `reload_venta` service for hassfest.
+- No change to HomeKit accessory identity or LocalTuya device mappings.
+
+## 1.0.1 (2026-11-22)
+- Repository maintenance: security and contribution policies, issue/PR templates, CODEOWNERS, CI and Marketplace validation checks; no device behavior change.
+- Marketplace name changed to Venta AW730; new app icon and high-resolution icon.
+- Bundled LocalTuya device template; safer installer with backup on replacement.
+- Canonical duration (d) and PM2.5 (μg/m³) units, corrected water-level metadata.
+- Simplified two-part installation instructions, retained existing HomeKit pairings.
+
+## 1.0.0 (2026-11-22)
+- Portable YAML parameterized HomeKit extension copied from tested Venta AW730 implementation.
+- Apple Home Auto/Humidify/Off support; linked fan, LED, temperature and optional Auto control.
+- Security notes, agent instructions and release checklist.

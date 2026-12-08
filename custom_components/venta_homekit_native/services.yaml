@@ -1,0 +1,25 @@
+enable_native_entities:
+  name: Add native Venta entities without migrating HomeKit
+  description: Creates the native config entry only for the existing YAML-linked device. Requires a Home Assistant administrator.
+  fields:
+    humidifier_entity:
+      name: Existing LocalTuya humidifier
+      required: true
+      selector:
+        entity:
+          domain: humidifier
+
+reload_venta:
+  name: Reload Venta AW730
+  description: >-
+    Rebuilds only the existing Venta AW730 accessory inside HomeKit Bridge,
+    without resetting HomeKit pairings or restarting Home Assistant.
+
+log_diagnostics:
+  name: Log sanitized Venta diagnostics
+  description: >-
+    Returns a read-only, privacy-safe JSON status response in Developer Tools and
+    optionally records it at INFO log level. Includes component versions,
+    LocalTuya availability, linked-entity readiness and HomeKit bridge state.
+    Never returns entity IDs, local keys, IP/MAC or pairing data.
+    Does not reboot, reconnect, pair or change the physical air washer.
