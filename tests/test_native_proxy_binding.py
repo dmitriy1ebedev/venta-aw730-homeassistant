@@ -25,6 +25,8 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
             "homeassistant.components.humidifier": mod(
                 "homeassistant.components.humidifier", HumidifierEntity=type("Humidifier", (), {}),
                 HumidifierEntityFeature=types.SimpleNamespace(MODES=1)),
+            "homeassistant.components.number": mod(
+                "homeassistant.components.number", NumberEntity=type("Number", (), {})),
             "_venta_proxy_fixture.native_runtime": mod(
                 "_venta_proxy_fixture.native_runtime", device_info=lambda entry: None),
         }
@@ -39,6 +41,10 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
                 "_venta_proxy_fixture.humidifier", path.with_name("humidifier.py"))
             self.humidifier = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(self.humidifier)
+            spec = importlib.util.spec_from_file_location(
+                "_venta_proxy_fixture.number", path.with_name("number.py"))
+            self.number = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.number)
         self.entry = types.SimpleNamespace(data={"humidifier_entity": "humidifier.venta"})
 
     @staticmethod
@@ -144,7 +150,7 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_humidity_requires_readback_and_never_switches_power(self):
         device, call, record, _ = self.humidity_fixture("off")
-        with patch.object(self.humidifier, "_HUMIDITY_TIMEOUT", 0.02, create=True):
+        with patch.object(self.proxy, "_READBACK_TIMEOUT", 0.02):
             with self.assertRaisesRegex(RuntimeError, "did not confirm"):
                 await device.async_set_humidity(56)
         call.assert_awaited_once_with("humidifier", "set_humidity",
@@ -169,4 +175,45 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         call.side_effect = replace_source
         with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
             await device.async_set_humidity(56)
+        call.assert_awaited_once()
+
+
+    def number_fixture(self):
+        root, source = self.row("humidifier.venta"), self.row("number.venta_setpoint")
+        entry = types.SimpleNamespace(data=self.entry.data, entry_id="test")
+        device = self.number.VentaEntity(entry, source, root)
+        call = AsyncMock()
+        record = types.SimpleNamespace(state="55", attributes={"min": 30, "max": 70})
+        registry = {row.entity_id: row for row in (root, source)}
+        device.hass = types.SimpleNamespace(async_get=registry.get,
+            states=types.SimpleNamespace(get=lambda entity: record if entity == source.entity_id else None),
+            services=types.SimpleNamespace(async_call=call))
+        return device, call, record, registry
+
+    async def test_number_reports_missing_readback_without_other_writes(self):
+        device, call, record, _ = self.number_fixture()
+        with patch.object(self.proxy, "_READBACK_TIMEOUT", 0.02):
+            with self.assertRaisesRegex(RuntimeError, "did not confirm"):
+                await device.async_set_native_value(56)
+        call.assert_awaited_once_with("number", "set_value",
+            {"entity_id": device.source, "value": 56}, blocking=True)
+        self.assertEqual(record.state, "55")
+
+    async def test_number_reads_delayed_numeric_state_from_the_bound_source(self):
+        device, call, record, _ = self.number_fixture()
+        async def change_state(*args, **kwargs):
+            asyncio.get_running_loop().call_later(0.01, setattr, record, "state", "56.0")
+        call.side_effect = change_state
+        await device.async_set_native_value(56)
+        self.assertEqual(device.native_value, 56)
+        call.assert_awaited_once()
+
+    async def test_number_rejects_replaced_source_after_dispatch(self):
+        device, call, record, registry = self.number_fixture()
+        async def replace_source(*args, **kwargs):
+            registry[device.source].unique_id = "replacement"
+            record.state = "56"
+        call.side_effect = replace_source
+        with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
+            await device.async_set_native_value(56)
         call.assert_awaited_once()

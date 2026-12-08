@@ -1,8 +1,13 @@
 """Registry-backed entities using the existing LocalTuya transport."""
+import asyncio
+
 from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED, async_get
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.exceptions import HomeAssistantError
 from .native_runtime import device_info
+
+_READBACK_TIMEOUT = 6.0
+_READBACK_INTERVAL = 0.1
 
 def source_root(hass, entry):
     return async_get(hass).async_get(entry.data["humidifier_entity"])
@@ -80,3 +85,18 @@ class Proxy:
             raise HomeAssistantError("Venta transport unavailable")
         await self.hass.services.async_call(self.source.split(".", 1)[0], service,
             {**data, "entity_id": self.source}, blocking=True)
+
+    async def wait_for_readback(self, matches, error_message, *, allowed_states=None):
+        """Check cached HA updates without additional transport service calls."""
+        try:
+            async with asyncio.timeout(_READBACK_TIMEOUT):
+                while True:
+                    state = self.source_state
+                    if (state is None or state.state in ("unknown", "unavailable")
+                            or (allowed_states is not None and state.state not in allowed_states)):
+                        raise HomeAssistantError("Venta transport unavailable")
+                    if matches(state):
+                        return
+                    await asyncio.sleep(_READBACK_INTERVAL)
+        except TimeoutError as exc:
+            raise HomeAssistantError(error_message) from exc
