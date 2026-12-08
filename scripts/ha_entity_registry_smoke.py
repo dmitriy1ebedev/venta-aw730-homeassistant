@@ -335,6 +335,28 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
                     return cards[0].id, {row.entity_id: row.unique_id for row in rows}
 
                 before = native_registry()
+                native_humidifiers = [key for key in before[1] if key.startswith("humidifier.")]
+                assert len(native_humidifiers) == 1
+                native_id = native_humidifiers[0]
+                source_id = roles["humidifier"]
+                attrs = specifications["humidifier"][2]
+
+                async def check_source_transition():
+                    # Reproduce the live failure symptom without opening a
+                    # second LAN session or sending a command to the fixture.
+                    hass.states.async_set(source_id, "off", attrs)
+                    await hass.async_block_till_done()
+                    assert hass.states.get(native_id).state == "off"
+                    hass.states.async_set(source_id, "unavailable")
+                    await hass.async_block_till_done()
+                    assert hass.states.get(native_id).state == "unavailable", "stale off after source disconnect"
+                    hass.states.async_set(source_id, "on", {**attrs, "humidity": 60})
+                    await hass.async_block_till_done()
+                    restored = hass.states.get(native_id)
+                    assert restored.state == "on" and restored.attributes["humidity"] == 60
+                    assert native_registry() == before
+
+                await check_source_transition()
                 assert await hass.config_entries.async_unload(entry.entry_id)
                 await hass.async_block_till_done()
                 assert all(hass.states.get(key) is None or hass.states.get(key).state == "unavailable"
@@ -344,7 +366,9 @@ def validate_native_platforms(config: Path, browser_fixture: Path | None = None)
                 await hass.async_block_till_done()
                 assert native_registry() == before, "Venta identities changed after unload/setup"
                 assert all(registry.async_get(key) == row for key, row in original_registry.items())
-                return {"native_only_unload_setup": True, "stable_native_entities": len(before[1])}
+                await check_source_transition()
+                return {"native_only_unload_setup": True, "stable_native_entities": len(before[1]),
+                        "native_only_source_disconnect_recovery": True}
 
             core_roles = ("humidifier", "fan", "led", "brightness", "temperature", "humidity")
             values = {role + "_entity": roles[role] for role in core_roles}
