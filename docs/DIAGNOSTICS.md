@@ -95,6 +95,24 @@ The bundled AW730 template uses datapoint 24 with `normal` → Manual, `automati
 
 **По-русски:** если мойка включена, но режим `unknown`, сначала сравните нативную карточку с исходной сущностью LocalTuya. Список режимов не подтверждает текущий режим. В шаблоне AW730 используется DP 24; отсутствие значения, несовпадение типа ключа или неизвестное значение проверяются отдельно, только по уже доступному локальному кэшу без секретов. Не открывайте второе подключение и не переключайте режим без известного значения для отката.
 
+## HomeKit fingerprint changes during HA startup
+
+On the tested upstream versions, [PyHAP writes the descriptor fingerprint at
+driver startup](https://github.com/ikalchev/HAP-python/blob/5.0.0/pyhap/accessory_driver.py#L2783-L2795).
+[Home Assistant recalculates it after a scoped bridge accessory
+reload](https://github.com/home-assistant/core/blob/2026.11.1/homeassistant/components/homekit/__init__.py#L3032-L3092).
+An early fingerprint can therefore differ from the final one. The running
+layout category and the persisted release check answer different questions.
+
+A controlled fixture showed that the release check rejects an early mismatch
+before its first health probe, and accepts an exact match once the fixture
+returns to its baseline. This is not proof that a real startup mismatch
+would settle. A rejected production attempt did not retain the candidate
+descriptor, so it could not distinguish order, membership, or metadata.
+Do not rewrite HomeKit storage, treat a different hash as success, or restart a
+working bridge solely to recreate that evidence. Future diagnosis needs distinct
+startup and stable snapshots and must protect pairing, AID/IID, and config entries.
+
 ## Regression coverage and scope
 
 `tests/test_diagnostics.py` validates missing LocalTuya, unloaded entries,
