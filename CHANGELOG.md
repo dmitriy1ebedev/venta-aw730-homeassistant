@@ -1,8 +1,13 @@
 # Changelog
 
-## 1.3.7 (2026-12-09)
+## 1.3.8 (2026-12-09)
 
-Unification candidate (not yet installed or published).
+- Prepare the bundled AW730 template from the Home Assistant setup wizard without a terminal, leaving custom templates untouched.
+- Add a new Venta without selecting an already-configured humidifier.
+- Validate four optional export configurations without modifying HomeKit or Alice.
+- Document fresh setup in English and Russian; QR onboarding for AW730 remains unverified.
+
+## 1.3.7 (2026-12-09)
 
 - Preserve the existing Apple Home and Alice bindings.
 - Keep the humidifier valid while source modes are unavailable.
