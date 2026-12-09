@@ -480,8 +480,26 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self.assertEqual(meta["rollback_drift_categories"], ["homekit_accessories_hash"])
         self.assertEqual(state.read_bytes(), before)
         self.assertEqual(evidence.read_bytes(), b"homekit_accessories_hash\n")
-        self.assertEqual(rel.verify_rollback(self.root, self.ledger, check_health=False)["status"],
-                         "ROLLBACK_VERIFIED")
+        restored = rel.verify_rollback(self.root, self.ledger, check_health=False)
+        self.assertEqual(restored["status"], "ROLLBACK_VERIFIED")
+        self.assertEqual(restored["identity_witness"], {
+            "first_rejection": "homekit_accessories_hash",
+            "before_restore": ["homekit_accessories_hash"],
+        })
+        # A malformed supplemental receipt cannot leak or change guard semantics.
+        evidence.write_text("do_not_print_this_pairing_material")
+        saved = rel.paths(self.root, self.ledger, rel.NEW)["meta"]
+        meta["rollback_drift_categories"] = [
+            "homekit_accessories_hash", "do_not_print_this_hash_or_identifier",
+        ]
+        rel.save_receipt(saved, meta)
+        restored = rel.verify_rollback(self.root, self.ledger, check_health=False)
+        self.assertEqual(restored["status"], "ROLLBACK_VERIFIED")
+        self.assertEqual(restored["identity_witness"], {
+            "first_rejection": None,
+            "before_restore": None,
+        })
+        self.assertNotIn("do_not_print_this", json.dumps(restored))
 
     def test_first_drift_write_failure_does_not_change_guard_failure(self):
         self.stage()

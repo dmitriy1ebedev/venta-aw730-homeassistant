@@ -759,7 +759,42 @@ def verify_rollback(root: Path, ledger: Path, *, check_health: bool = True) -> d
             raise ValueError("rollback_snapshot_not_restored")
     if check_health and not healthy():
         raise RuntimeError("ROLLBACK_HEALTH_PENDING")
-    return {"status": "ROLLBACK_VERIFIED", "version": EXPECTED_OLD}
+    return {
+        "status": "ROLLBACK_VERIFIED",
+        "version": EXPECTED_OLD,
+        "identity_witness": rollback_identity_witness(p["base"], meta),
+    }
+
+
+_IDENTITY_WITNESS_CATEGORIES = frozenset(
+    ("configuration_yaml", "protected_config_entries", "homekit_aids", "homekit_iids",
+     "homekit_state", "protected_homekit_file", "protected_component_file")
+)
+_IDENTITY_WITNESS_CATEGORIES = (
+    _IDENTITY_WITNESS_CATEGORIES
+    | frozenset(category + "_unreadable" for category in _IDENTITY_WITNESS_CATEGORIES)
+    | frozenset(("homekit_state_invalid", "homekit_pairing_or_settings",
+                 "homekit_config_revision", "homekit_accessories_hash",
+                 "homekit_state_unclassified"))
+)
+
+
+def rollback_identity_witness(base: Path, meta: dict) -> dict:
+    """Export classifications only; missing evidence never changes rollback status."""
+    try:
+        first = safe_regular(base / "first_identity_drift", max_size=128).decode("ascii").strip()
+    except (OSError, ValueError):
+        first = None
+    found = meta.get("rollback_drift_categories")
+    return {
+        "first_rejection": first if first in _IDENTITY_WITNESS_CATEGORIES else None,
+        "before_restore": (
+            sorted(set(found))
+            if isinstance(found, list) and len(found) <= len(_IDENTITY_WITNESS_CATEGORIES)
+            and all(isinstance(item, str) and item in _IDENTITY_WITNESS_CATEGORIES for item in found)
+            else None
+        ),
+    }
 
 
 def main() -> int:
