@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.7 (2026-12-09)
+
+Unification candidate (not yet installed or published).
+
+- Preserve the existing Apple Home and Alice bindings.
+- Keep the humidifier valid while source modes are unavailable.
+- Keep native maintenance buttons out of broad Apple Home and Alice export filters.
+- Report unconfirmed humidity, mode, numeric and LED commands instead of treating a service return as success.
+- Compare the complete component tree during install verification and rollback.
+
 ## 1.3.6 (2026-12-05)
 
 Private, guard-protected Home Assistant candidate.
