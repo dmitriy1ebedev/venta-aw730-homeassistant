@@ -421,13 +421,14 @@ async def _reload_when_bridge_ready(hass: HomeAssistant) -> None:
             and bridge.driver is not None
             and bridge.bridge is not None
         ):
-            remember_homekit_layout(hass, BRIDGE_ENTRY, ready_state=STATUS_RUNNING)
             accessories = getattr(bridge.bridge, "accessories", None)
             target = next((
                 accessory for accessory in accessories.values()
                 if getattr(accessory, "entity_id", None) == ENTITY
             ), None) if isinstance(accessories, dict) else None
             if target is not None:
+                # A running bridge without Venta is not a valid baseline.
+                remember_homekit_layout(hass, BRIDGE_ENTRY, ready_state=STATUS_RUNNING)
                 # Preserve the 1.3.0 bridge sequence: HomeKit's scoped
                 # remove/re-add places Venta at the end of the AID list.
                 # Skipping an already enhanced instance hashes a different

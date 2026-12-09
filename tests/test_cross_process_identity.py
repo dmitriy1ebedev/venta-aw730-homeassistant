@@ -133,6 +133,24 @@ class HAPClassificationTests(unittest.TestCase):
         driver.accessory = object()
         self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "unverified")
 
+    def test_unavailable_first_sample_does_not_poison_baseline(self):
+        from types import SimpleNamespace
+        nodes = [self.node(i) for i in (1, 2, 3)]
+        bridge = SimpleNamespace(to_HAP=lambda *, include_value: nodes)
+        driver = SimpleNamespace(accessory=None)
+        homekit = SimpleNamespace(status=1, driver=driver, bridge=bridge)
+        entry = SimpleNamespace(domain="homekit", runtime_data=SimpleNamespace(homekit=homekit))
+        hass = SimpleNamespace(data={"venta_homekit_native": {}}, config_entries=SimpleNamespace(
+            async_get_entry=lambda ident: entry if ident == "fixture-only" else None,
+        ))
+        layout.remember_homekit_layout(hass, "fixture-only", ready_state=1)
+        self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "unverified")
+        driver.accessory = bridge
+        layout.remember_homekit_layout(hass, "fixture-only", ready_state=1)
+        nodes[1], nodes[2] = nodes[2], nodes[1]
+        layout.remember_homekit_layout(hass, "fixture-only", ready_state=1)
+        self.assertEqual(layout.homekit_layout_change(hass, "fixture-only", ready_state=1), "aid_order_only")
+
     def test_outer_order_without_layout_change(self):
         bridge, venta, other = (self.node(i) for i in (1, 2, 3))
         base = self.capture(bridge, venta, other)

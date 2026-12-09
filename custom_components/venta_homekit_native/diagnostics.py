@@ -305,7 +305,9 @@ def remember_homekit_layout(
     key = "homekit_layout_at_ready"
     if not isinstance(data, dict) or key in data:
         return
-    data[key] = (entry_id, _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state)))
+    snapshot = _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state))
+    if snapshot is not None:
+        data[key] = (entry_id, snapshot)
 
 
 def homekit_layout_change(
