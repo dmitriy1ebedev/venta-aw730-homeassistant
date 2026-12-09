@@ -145,6 +145,45 @@ class VentaReleaseTransactionTests(unittest.TestCase):
     def test_136_pins_baseline_and_preserves_cold_rollback_layout(self):
         self._assert_out_of_scan_patch_roundtrip("1.3.6")
 
+    def test_139_rejects_homekit_drift_and_verifies_137_rollback(self):
+        old, new, baseline_init = rel.RELEASE_PROFILES["patch-1.3.9"]
+        self.assertEqual((old, new), ("1.3.7", "1.3.9"))
+        self.assertEqual(baseline_init, rel.RELEASE_PROFILES["patch-1.3.8"][2])
+        self.assertEqual(rel.EXPECTED_OLD_TREES["patch-1.3.9"],
+                         rel.EXPECTED_OLD_TREES["patch-1.3.8"])
+        for directory, version in (
+            (self.component, old), (self.source / "custom_components" / rel.DOMAIN, new),
+        ):
+            (directory / "manifest.json").write_text(json.dumps({
+                "domain": rel.DOMAIN, "version": version,
+            }))
+        (self.source / "VERSION").write_text(new + "\n")
+        original_component = rel.component_fingerprint(self.component)
+        original_init = rel.sha((self.component / "__init__.py").read_bytes())
+        with (
+            patch.object(rel, "NEW", new),
+            patch.object(rel, "EXPECTED_OLD", old),
+            patch.object(rel, "EXPECTED_OLD_INIT_SHA256", original_init),
+        ):
+            self.stage()
+            self.install()
+            state = self.root / f".storage/homekit.{self.BRIDGE}.state"
+            original_state = state.read_bytes()
+            info = json.loads(original_state)
+            info.update(accessories_hash="different", config_version=2)
+            state.write_text(json.dumps(info))
+            with self.assertRaisesRegex(ValueError, "IDENTITY_DRIFT_homekit_accessories_hash"):
+                rel.verify(self.root, self.ledger, check_health=False)
+            with patch.object(rel.subprocess, "run", side_effect=[
+                SimpleNamespace(returncode=0, stdout="true"),
+                SimpleNamespace(returncode=0),
+            ]):
+                rel.rollback(self.root, self.ledger)
+            self.assertEqual(rel.verify_rollback(self.root, self.ledger, check_health=False)["status"],
+                             "ROLLBACK_VERIFIED")
+            self.assertEqual(state.read_bytes(), original_state)
+            self.assertEqual(rel.component_fingerprint(self.component), original_component)
+
     def _assert_out_of_scan_patch_roundtrip(self, version):
         old, new, expected_init_sha = rel.RELEASE_PROFILES["patch-" + version]
         self.assertEqual((old, new), ("1.3.0", version))

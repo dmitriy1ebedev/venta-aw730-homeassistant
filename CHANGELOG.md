@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.9 (2026-12-09)
+
+- Add a privacy-safe HomeKit layout category to the Home Assistant diagnostics download.
+- Take the comparison baseline only when the configured Venta accessory is present.
+- Preserve the failed candidate on the Home Assistant volume during rollback.
+
 ## 1.3.8 (2026-12-09)
 
 - Prepare the bundled AW730 template from the Home Assistant setup wizard without a terminal, leaving custom templates untouched.

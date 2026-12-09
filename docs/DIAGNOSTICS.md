@@ -1,5 +1,11 @@
 # Venta AW730 — privacy-safe diagnostics
 
+In 1.3.9, the Venta config entry's **Download diagnostics** action includes
+`homekit_layout_change`: `unchanged`, `aid_order_only`, `layout_changed`, or
+`unverified`. This compares in-memory snapshots from the same Home Assistant
+process; it is not a comparison across restarts. The integration payload does
+not include HomeKit identifiers, raw descriptors, fingerprints, or pairing data.
+
 The diagnostic service is included in published Venta 1.2.0. The older 1.0.4 rollback baseline does not provide it. See [release evidence](RELEASE_1_2_0.md). If the service is absent, verify the installed version rather than restarting, upgrading or resetting devices solely for diagnosis.
 
 ## How to collect a diagnostic report after an approved release

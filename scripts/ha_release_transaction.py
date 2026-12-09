@@ -37,6 +37,7 @@ EXPECTED_OLD_INIT_SHA256: str | None = None
 EXPECTED_OLD_TREES = {
     "patch-1.3.7": "8a2f2d5b99472d86a918c4eefc30d0e1f79d64a69afeeb851fadad4e8bb4ef46",
     "patch-1.3.8": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
+    "patch-1.3.9": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
 }
 EXPECTED_OLD_TREE_SHA256: str | None = None
 EXPECTED_BACKUP_ID: str | None = None
@@ -77,8 +78,12 @@ RELEASE_PROFILES = {
         "1.3.7", "1.3.8",
         "2a5297c88ac9bfb0c0d13181ec4742d30e3143d66a336c352b15b86b865d9c39",
     ),
+    "patch-1.3.9": (
+        "1.3.7", "1.3.9",
+        "2a5297c88ac9bfb0c0d13181ec4742d30e3143d66a336c352b15b86b865d9c39",
+    ),
 }
-PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8"})
+PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9"})
 
 
 def validate_live_code(component: Path, expected: str | None) -> None:
