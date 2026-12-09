@@ -21,6 +21,7 @@
         "description": "Выберите существующую мойку Venta в LocalTuya. Для новой мойки отметьте «Добавить новую Venta» и продолжите без выбора другого увлажнителя.",
         "data": {
           "add_new_device": "Добавить новую Venta",
+          "confirm_aw730": "Это Venta AW730, добавленная в LocalTuya по шаблону AW730",
           "humidifier_entity": "Увлажнитель LocalTuya",
           "bridge_entry_id": "Мост HomeKit"
         }
@@ -64,6 +65,7 @@
       "yaml_migration_entities_changed": "Привязанные сущности изменились. Перенос остановлен.",
       "invalid_humidifier": "Выбранный увлажнитель LocalTuya недоступен.",
       "source_changed_review": "Привязка изменилась. Проверьте устройство и выберите его заново.",
+      "aw730_confirmation_required": "Убедитесь, что выбрали именно AW730 и добавили её по шаблону Venta AW730.",
       "bridge_unavailable": "Выбранный мост HomeKit недоступен.",
       "bridge_excludes_humidifier": "Мост HomeKit исключает этот увлажнитель.",
       "invalid_entity": "Сущность недоступна или принадлежит другому устройству.",

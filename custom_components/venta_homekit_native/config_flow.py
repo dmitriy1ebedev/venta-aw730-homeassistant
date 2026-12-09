@@ -132,7 +132,7 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="single_instance_allowed")
 
         # Explicit legacy requests retain their original validation.
-        if user_input is not None and "bridge_entry_id" in user_input:
+        if user_input is not None and "bridge_entry_id" in user_input and self._existing_before_new_setup is None:
             return await self.async_step_legacy_bridge(user_input)
         if (user_input is not None and user_input.get("add_new_device") is True
                 and self._existing_before_new_setup is None):
@@ -144,6 +144,7 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if self._existing_before_new_setup is not None:
                 return await self.async_step_template_ready(user_input)
             if user_input is None:
+                self._existing_before_new_setup = frozenset()
                 return await self.async_step_prepare_template()
             return self.async_abort(reason="localtuya_humidifier_missing")
         errors = {}
@@ -153,6 +154,9 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["humidifier_entity"] = "invalid_humidifier"
             elif not self._native_sources or self._native_sources.get(humidifier) != offered[humidifier]:
                 errors["humidifier_entity"] = "source_changed_review"
+            elif (self._existing_before_new_setup is not None
+                  and user_input.get("confirm_aw730") is not True):
+                errors["confirm_aw730"] = "aw730_confirmation_required"
             else:
                 await self.async_set_unique_id(humidifier)
                 self._abort_if_unique_id_configured()
@@ -175,7 +179,10 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Optional("add_new_device", default=False): bool,
             }
         else:
-            fields = {vol.Required("humidifier_entity"): vol.In(humidifiers)}
+            fields = {
+                vol.Required("humidifier_entity"): vol.In(humidifiers),
+                vol.Optional("confirm_aw730", default=False): bool,
+            }
         return self.async_show_form(step_id="user", data_schema=vol.Schema(fields), errors=errors)
 
     async def async_step_prepare_template(self, user_input=None):

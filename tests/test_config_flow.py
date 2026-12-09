@@ -270,8 +270,14 @@ class VentaFlowTests(unittest.TestCase):
         pending = self.run_flow(self.flow.async_step_template_ready({}))
         self.assertEqual(pending["errors"], {"base": "localtuya_device_not_ready"})
         self.entities[fixture.entity_id] = fixture
-        self.assertEqual(self.run_flow(self.flow.async_step_template_ready({}))["step_id"],
-                         "user")
+        ready = self.run_flow(self.flow.async_step_template_ready({}))
+        self.assertEqual(ready["step_id"], "user")
+        self.assertIn("confirm_aw730", ready["schema"])
+        result = self.run_flow(self.flow.async_step_user({"humidifier_entity": fixture.entity_id}))
+        self.assertEqual(result["errors"], {"confirm_aw730": "aw730_confirmation_required"})
+        result = self.run_flow(self.flow.async_step_user(
+            {"humidifier_entity": fixture.entity_id, "confirm_aw730": True}))
+        self.assertEqual(result["data"]["humidifier_entity"], fixture.entity_id)
         self.assertEqual(len(calls), 1)
 
     def test_first_setup_can_prepare_new_washer_when_another_humidifier_exists(self):
@@ -296,8 +302,13 @@ class VentaFlowTests(unittest.TestCase):
         rejected = self.run_flow(self.flow.async_step_user(
             {"humidifier_entity": "humidifier.venta_fixture"}))
         self.assertEqual(rejected["errors"], {"humidifier_entity": "invalid_humidifier"})
+        self.assertIn("confirm_aw730", result["schema"])
+        for confirmation in ({}, {"confirm_aw730": False}, {"confirm_aw730": "true"}):
+            unconfirmed = self.run_flow(self.flow.async_step_user(
+                {"humidifier_entity": "humidifier.new_washer", **confirmation}))
+            self.assertEqual(unconfirmed["errors"], {"confirm_aw730": "aw730_confirmation_required"})
         accepted = self.run_flow(self.flow.async_step_user(
-            {"humidifier_entity": "humidifier.new_washer"}))
+            {"humidifier_entity": "humidifier.new_washer", "confirm_aw730": True}))
         self.assertEqual(accepted["data"]["humidifier_entity"], "humidifier.new_washer")
 
     def test_first_setup_uses_real_template_installer_without_touching_custom_files(self):

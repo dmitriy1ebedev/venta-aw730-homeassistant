@@ -21,6 +21,7 @@
         "description": "Select an existing Venta in LocalTuya. To set up a new washer, select Add a new Venta and continue without choosing another humidifier.",
         "data": {
           "add_new_device": "Add a new Venta",
+          "confirm_aw730": "This is a Venta AW730 added in LocalTuya with the AW730 template",
           "humidifier_entity": "LocalTuya humidifier",
           "bridge_entry_id": "HomeKit bridge"
         }
@@ -64,6 +65,7 @@
       "yaml_migration_entities_changed": "The linked entities changed. Migration was stopped.",
       "invalid_humidifier": "The selected LocalTuya humidifier is no longer available.",
       "source_changed_review": "The device binding changed. Review the device and select it again.",
+      "aw730_confirmation_required": "Verify you selected the AW730 and added it with the Venta AW730 template.",
       "bridge_unavailable": "The selected HomeKit bridge is not available.",
       "bridge_excludes_humidifier": "The HomeKit bridge excludes this humidifier.",
       "invalid_entity": "The selected entity is unavailable or belongs to another device.",
