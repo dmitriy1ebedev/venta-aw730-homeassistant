@@ -194,6 +194,33 @@ def validate(config_dir: Path, expected_ha_version: str) -> dict:
                 unsub_call()
                 await hass.async_block_till_done()
 
+    def verify_homekit_does_not_transfer_aid_between_platforms():
+        # A plain filter swap must not be presented as an identity-preserving
+        # migration. Run HomeKit's allocator against two synthetic registry entries.
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from homeassistant.components.homekit.aidmanager import AccessoryAidStorage
+
+        legacy = "humidifier.venta_ci_legacy"
+        native = "humidifier.venta_ci_native"
+        entities = {
+            legacy: SimpleNamespace(platform="localtuya", domain="humidifier",
+                                    unique_id="same-test-id", previous_unique_id=None),
+            native: SimpleNamespace(platform="venta_homekit_native", domain="humidifier",
+                                    unique_id="same-test-id", previous_unique_id=None),
+        }
+        registry = SimpleNamespace(async_get=entities.get)
+        with patch("homeassistant.components.homekit.aidmanager.er.async_get",
+                   return_value=registry):
+            storage = AccessoryAidStorage(None, "venta-ci-bridge")
+        with patch.object(storage, "async_schedule_save"):
+            legacy_aid = storage.get_or_allocate_aid_for_entity_id(legacy)
+            assert storage.get_allocated_aid_for_entity_id(native) is None
+            native_aid = storage.get_or_allocate_aid_for_entity_id(native)
+            assert legacy_aid != native_aid
+            assert storage.get_or_allocate_aid_for_entity_id(legacy) == legacy_aid
+
+    verify_homekit_does_not_transfer_aid_between_platforms()
     asyncio.run(verify_real_ha_command_dispatch())
     asyncio.run(verify_real_ha_service_advisories())
     assert TYPES.get("HumidifierDehumidifier") is NativeHumidifier, "global HomeKit registry changed"
@@ -202,7 +229,7 @@ def validate(config_dir: Path, expected_ha_version: str) -> dict:
         "home_assistant": ha_version,
         "real_homekit_base": NativeHumidifier.__name__,
         "real_pyhap_types": True,
-        "tests": ["imports", "TYPES_identity", "humidity_30_45_70", "invalid_mode", "Auto_dispatch", "real_ha_advisory_events_and_notifications"],
+        "tests": ["imports", "TYPES_identity", "humidity_30_45_70", "invalid_mode", "Auto_dispatch", "real_ha_advisory_events_and_notifications", "platform_change_does_not_reuse_aid"],
         "synthetic_entity_only": True,
     }
 

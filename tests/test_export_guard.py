@@ -39,6 +39,11 @@ class ExplicitFilterTests(unittest.TestCase):
         self.assertFalse(guard._explicit_filter(
             {"include_domains": ["climate"], "include_entities": ["switch.stale"]}, self.registry))
 
+    def test_existing_native_button_domain_must_not_be_admitted(self):
+        self.assertFalse(guard._explicit_filter(
+            {"include_entities": ["humidifier.original"], "include_domains": ["button"]},
+            self.registry))
+
     def test_missing_and_native_entity_rejected(self):
         for entity in ("humidifier.venta", "humidifier.missing"):
             self.assertFalse(guard._explicit_filter(

@@ -5,9 +5,9 @@
 # Venta AW730
 
 [![Validation](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml/badge.svg)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml)
-[![Version 1.3.6](https://img.shields.io/badge/version-1.3.6-yellow)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases)
+[![Version 1.3.7](https://img.shields.io/badge/version-1.3.7-yellow)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases)
 
-**1.3.6 is an unpublished acceptance candidate.** For public packages see Releases.
+**1.3.7 is an unpublished acceptance candidate.** For public packages see Releases.
 [![Home Assistant](https://img.shields.io/badge/Home_Assistant-2026.11%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![Apple HomeKit](https://img.shields.io/badge/Apple-HomeKit-111111?logo=apple&logoColor=white)](https://www.home-assistant.io/integrations/homekit/)
 [![Yandex Alice](https://img.shields.io/badge/Yandex-Alice-FFCC00)](https://docs.yaha-cloud.ru/)

@@ -3,6 +3,13 @@ from homeassistant.components.number import NumberEntity
 from homeassistant.exceptions import HomeAssistantError
 from .proxy import Proxy, source_root, sources
 
+def _number_value(state):
+    try:
+        return float(state.state)
+    except (AttributeError, ValueError, TypeError):
+        return None
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     if (entry.data.get("native_only") is not True
             and getattr(entry, "options", {}).get("native_device_ui") is True):
@@ -14,10 +21,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class VentaEntity(Proxy, NumberEntity):
     @property
     def native_value(self):
-        try:
-            return float(self.source_state.state) if self.available else None
-        except (ValueError, TypeError):
-            return None
+        return _number_value(self.source_state) if self.available else None
 
     @property
     def native_min_value(self):
@@ -35,3 +39,7 @@ class VentaEntity(Proxy, NumberEntity):
         if not self.available or not self.native_min_value <= value <= self.native_max_value:
             raise HomeAssistantError("Venta number outside supported range")
         await self.call("set_value", value=value)
+        await self.wait_for_readback(
+            lambda state: _number_value(state) == value,
+            "Venta did not confirm the requested number value",
+        )

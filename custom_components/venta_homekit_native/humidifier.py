@@ -49,7 +49,8 @@ class VentaHumidifier(Proxy, HumidifierEntity):
 
     @property
     def supported_features(self):
-        return HumidifierEntityFeature.MODES if self.available_modes else 0
+        # Home Assistant uses membership checks on this flag even while offline.
+        return HumidifierEntityFeature.MODES if self.available_modes else HumidifierEntityFeature(0)
 
     # Service routing and binding checks come from Proxy.
     async def async_turn_on(self, **kwargs):
@@ -62,8 +63,21 @@ class VentaHumidifier(Proxy, HumidifierEntity):
         if not 30 <= humidity <= 70:
             raise HomeAssistantError("Humidity outside Venta range")
         await self.call("set_humidity", humidity=humidity)
+        # A completed LocalTuya service call does not confirm that AW730
+        # applied the setpoint. Read cached HA state, without sending retries
+        # or turning on a unit that was deliberately left off.
+        await self.wait_for_readback(
+            lambda state: state.attributes.get("humidity") == humidity,
+            "Venta did not confirm the requested target humidity",
+            allowed_states=("on", "off"),
+        )
 
     async def async_set_mode(self, mode):
         if mode not in self.available_modes:
             raise HomeAssistantError("Unsupported Venta mode")
         await self.call("set_mode", mode=mode)
+        await self.wait_for_readback(
+            lambda state: state.attributes.get("mode") == mode,
+            "Venta did not confirm the requested mode",
+            allowed_states=("on", "off"),
+        )

@@ -34,6 +34,8 @@ DEFAULT_LEDGER = Path("/var/lib/venta-aw730-releases")
 DEFAULT_SCRATCH = Path("/dev/shm")
 MAX_GUARD_FILE = 2 * 1024 * 1024
 EXPECTED_OLD_INIT_SHA256: str | None = None
+EXPECTED_OLD_TREES = {"patch-1.3.7": "8a2f2d5b99472d86a918c4eefc30d0e1f79d64a69afeeb851fadad4e8bb4ef46"}
+EXPECTED_OLD_TREE_SHA256: str | None = None
 EXPECTED_BACKUP_ID: str | None = None
 
 # Explicit allowlist of audited release pairs. The historical default
@@ -64,8 +66,12 @@ RELEASE_PROFILES = {
         "1.3.0", "1.3.6",
         "2f8294865db635ddd8b9a7d4f5d7306f8bec0c8892bf870609f3e71b634fc36e",
     ),
+    "patch-1.3.7": (
+        "1.3.6", "1.3.7",
+        "1f6254382593a4a2edcda568839f27f59c06f650e468bece1713d5907cf085ac",
+    ),
 }
-PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6"})
+PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7"})
 
 
 def validate_live_code(component: Path, expected: str | None) -> None:
@@ -223,6 +229,7 @@ def verify_baseline(source: Path, root: Path, scratch: Path) -> tuple[str, Path]
     if manifest_version(component / "manifest.json") != EXPECTED_OLD:
         raise ValueError("existing_version_mismatch")
     validate_live_code(component, EXPECTED_OLD_INIT_SHA256)
+    require_fingerprint(component, EXPECTED_OLD_TREE_SHA256, "existing_component_tree_mismatch")
     if not healthy():
         raise ValueError("running_homeassistant_not_healthy")
     if NEW in PATCH_TRANSFER_VERSIONS:
@@ -244,6 +251,32 @@ def safe_directory_tree(path: Path) -> None:
     for f in path.rglob("*"):
         if f.is_symlink() or (not f.is_file() and not f.is_dir()):
             raise ValueError("unsafe_component_content")
+
+
+def component_fingerprint(path: Path) -> str:
+    """SHA-256 over relative paths and bytes, excluding Python bytecode."""
+    safe_directory_tree(path)
+    entries = []
+    total = 0
+    for p in sorted(path.rglob("*")):
+        rel = p.relative_to(path)
+        if p.is_dir() or "__pycache__" in rel.parts or p.suffix in {".pyc", ".pyo"}:
+            continue
+        size = p.stat().st_size
+        total += size
+        if size > 8 * 1024 * 1024 or total > 32 * 1024 * 1024 or len(entries) >= 512:
+            raise ValueError("component_fingerprint_budget_exceeded")
+        with p.open("rb") as stream:
+            entries.append([rel.as_posix(), hashlib.file_digest(stream, "sha256").hexdigest()])
+    if not entries:
+        raise ValueError("empty_component_fingerprint")
+    return sha(json.dumps(entries, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
+
+
+def require_fingerprint(path: Path, expected: str | None, reason: str) -> None:
+    # Old receipts are still usable for rollback; every new stage records hashes.
+    if expected is not None and component_fingerprint(path) != expected:
+        raise ValueError(reason)
 
 
 def paths(root: Path, ledger: Path, version: str) -> dict[str, Path]:
@@ -342,6 +375,7 @@ def stage(source: Path, root: Path, ledger: Path, scratch: Path) -> dict:
     safe_directory_tree(p["live"])
     entries_rel = ".storage/core.config_entries"
     captured_entries = safe_regular(root / entries_rel)
+    previous_tree = component_fingerprint(p["live"])
     if NEW in PATCH_TRANSFER_VERSIONS:
         check_homekit_yaml_boot_baseline(captured_entries)
         prepare_patch_transfer(root, p)
@@ -352,6 +386,7 @@ def stage(source: Path, root: Path, ledger: Path, scratch: Path) -> dict:
     p["guard"].mkdir(mode=0o700)
     try:
         shutil.copytree(p["live"], p["previous"], symlinks=False)
+        require_fingerprint(p["previous"], previous_tree, "previous_component_copy_mismatch")
         p["staged"].mkdir(mode=0o755)
         for src, rel in component_files(source):
             # Source paths are public repo-relative, always component files.
@@ -373,6 +408,8 @@ def stage(source: Path, root: Path, ledger: Path, scratch: Path) -> dict:
             "status": "STAGED", "originals": originals,
             "existing_manifest": sha(safe_regular(p["live"] / "manifest.json")),
             "bridge_id": bridge, "native_backup_basename": backup.name,
+            "previous_tree": previous_tree,
+            "candidate_tree": component_fingerprint(p["staged"]),
         }
         private_write(p["meta"], (json.dumps(meta, sort_keys=True) + "\n").encode())
         return {"stage": "READY", "version": NEW}
@@ -398,6 +435,8 @@ def install(root: Path, ledger: Path) -> dict:
         check_homekit_yaml_boot_baseline(live)
         if sha(expected) != meta["originals"].get(rel) or not protected_identity_matches(expected, live, rel):
             raise ValueError("protected_config_entries_changed_since_stage")
+    require_fingerprint(p["live"], meta.get("previous_tree"), "live_component_changed_since_stage")
+    require_fingerprint(p["staged"], meta.get("candidate_tree"), "staged_component_changed_since_stage")
     os.replace(p["live"], p["displaced"])
     os.replace(p["staged"], p["live"])
     meta["status"] = "INSTALLED_NEEDS_RESTART"
@@ -543,6 +582,7 @@ def verify(root: Path, ledger: Path, *, check_health: bool = True) -> dict:
     def check_identity() -> None:
         if manifest_version(p["live"] / "manifest.json") != NEW:
             raise ValueError("candidate_not_installed")
+        require_fingerprint(p["live"], meta.get("candidate_tree"), "installed_component_fingerprint_mismatch")
         for rel, original_sha in meta["originals"].items():
             if rel == f"custom_components/{DOMAIN}/manifest.json":
                 continue  # The only intentionally replaced integration file.
@@ -584,6 +624,9 @@ def rollback(root: Path, ledger: Path, *, restore_storage: bool = True) -> dict:
     meta = receipt(p["meta"])
     if not p["previous"].is_dir() or manifest_version(p["previous"] / "manifest.json") != EXPECTED_OLD:
         raise ValueError("previous_component_missing")
+    require_fingerprint(p["previous"], meta.get("previous_tree"), "private_rollback_component_corrupt")
+    if p["displaced"].is_dir():
+        require_fingerprint(p["displaced"], meta.get("previous_tree"), "displaced_rollback_component_corrupt")
     candidate_active = (
         p["live"].is_dir()
         and manifest_version(p["live"] / "manifest.json") == NEW
@@ -686,6 +729,7 @@ def verify_rollback(root: Path, ledger: Path, *, check_health: bool = True) -> d
     meta = receipt(p["meta"])
     if meta["status"] != "ROLLED_BACK" or manifest_version(p["live"] / "manifest.json") != EXPECTED_OLD:
         raise ValueError("rollback_component_not_restored")
+    require_fingerprint(p["live"], meta.get("previous_tree"), "rollback_component_fingerprint_mismatch")
     for rel, checksum in meta["originals"].items():
         original = safe_regular(p["guard"] / rel)
         if sha(original) != checksum:
@@ -698,7 +742,7 @@ def verify_rollback(root: Path, ledger: Path, *, check_health: bool = True) -> d
 
 
 def main() -> int:
-    global EXPECTED_OLD, NEW, EXPECTED_OLD_INIT_SHA256, EXPECTED_BACKUP_ID
+    global EXPECTED_OLD, NEW, EXPECTED_OLD_INIT_SHA256, EXPECTED_BACKUP_ID, EXPECTED_OLD_TREE_SHA256
     parser = argparse.ArgumentParser()
     parser.add_argument("--phase", required=True, choices=(
         "preflight", "stage", "install", "verify", "rollback", "ensure-start", "verify-rollback"
@@ -710,6 +754,7 @@ def main() -> int:
     args = parser.parse_args()
     EXPECTED_OLD, NEW, EXPECTED_OLD_INIT_SHA256 = RELEASE_PROFILES[args.profile]
     EXPECTED_BACKUP_ID = args.backup_id
+    EXPECTED_OLD_TREE_SHA256 = EXPECTED_OLD_TREES.get(args.profile)
     if args.profile != "legacy" and args.phase in ("preflight", "stage") and not args.backup_id:
         raise SystemExit("fresh_native_backup_id_required")
     if args.version != NEW:

@@ -98,6 +98,33 @@ class DiagnosticsContractTests(unittest.TestCase):
         self.assertEqual(set(report["linked_entities"]), {"fan", "led", "brightness", "temperature", "humidity"})
         self.assert_redacted(report)
 
+    def test_powered_with_unknown_mode_gets_mapping_hint(self):
+        src = self.states[ENTITY_IDS["humidifier"]]
+        src.state = "on"
+        src.attributes.update(mode="unknown", available_modes=["Auto", "Manual", "Sleep"])
+        report = self.collect()
+        self.assertEqual(report["source_mode"], "unknown")
+        self.assertEqual(report["recommendation"], "check_localtuya_mode_mapping")
+        self.assert_redacted(report)
+
+    def test_switched_off_without_mode_does_not_get_a_mapping_hint(self):
+        report = self.collect()
+        self.assertEqual(report["source_mode"], "not_applicable")
+        self.assertEqual(report["recommendation"], "none")
+        self.assert_redacted(report)
+
+    def test_mode_diagnostic_never_exports_raw_values(self):
+        src = self.states[ENTITY_IDS["humidifier"]]
+        src.state = "on"
+        for value, expected in (("Manual", "reported"), (None, "missing"),
+                                ("local_key=MY_SECRET_123", "unrecognized"),
+                                (["ip", "192.168.47.80"], "unrecognized")):
+            with self.subTest(expected=expected):
+                src.attributes.update(mode=value, available_modes=["Manual", "Auto", "Sleep"])
+                report = self.collect()
+                self.assertEqual(report["source_mode"], expected)
+                self.assert_redacted(report)
+
     def test_native_ui_diagnostics_redacts_registry_and_blocks_export(self):
         self.hass.data = {"venta_homekit_native": {
             "native_device": {"device_id": "fixture_bridge_private_id"},

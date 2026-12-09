@@ -10,7 +10,7 @@ from collections.abc import Mapping
 DOMAIN = "venta_homekit_native"
 # All currently supported Venta entity platforms; unknown future domains
 # must be added here before enabling their platform.
-PROJECTION_DOMAINS = frozenset({"humidifier", "fan", "light", "sensor", "select", "switch", "number"})
+PROJECTION_DOMAINS = frozenset({"button", "humidifier", "fan", "light", "sensor", "select", "switch", "number"})
 
 
 def _explicit_filter(filter_config, registry) -> bool:
