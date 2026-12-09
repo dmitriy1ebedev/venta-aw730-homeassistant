@@ -558,6 +558,12 @@ async def async_setup(hass: HomeAssistant, config: dict, *, _from_entry=False) -
     hass.data[DOMAIN]["homekit_diagnostic"] = read_homekit_layout
 
     @callback
+    def read_homekit_layout_detail(entry_id=bridge.entry_id):
+        return homekit_layout_change(hass, entry_id, ready_state=STATUS_RUNNING, detailed=True)
+
+    hass.data[DOMAIN]["homekit_diagnostic_detail"] = read_homekit_layout_detail
+
+    @callback
     def log_diagnostics(_):
         # Explicit, read-only request. Report only allow-listed statuses;
         # never log raw device state/attributes, entity IDs or pairing data.

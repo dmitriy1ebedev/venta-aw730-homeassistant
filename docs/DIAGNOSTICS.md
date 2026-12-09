@@ -97,6 +97,12 @@ The bundled AW730 template uses datapoint 24 with `normal` → Manual, `automati
 
 ## HomeKit fingerprint changes during HA startup
 
+When the HA diagnostic download shows `layout_changed`, the optional
+`homekit_layout_detail` distinguishes a changed accessory identifier set,
+changed service/characteristic ID associations, or a changed descriptor with
+the same associations. The last category can include metadata or inner
+ordering differences. Only categories are returned, not the IDs or fingerprints.
+
 On the tested upstream versions, [PyHAP writes the descriptor fingerprint at
 driver startup](https://github.com/ikalchev/HAP-python/blob/5.0.0/pyhap/accessory_driver.py#L2783-L2795).
 [Home Assistant recalculates it after a scoped bridge accessory

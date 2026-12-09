@@ -56,6 +56,24 @@ class DiagnosticsDownloadTests(unittest.IsolatedAsyncioTestCase):
             "homekit_layout_change": "aid_order_only",
         })
 
+    async def test_fine_detail_is_allowlisted_and_sampled_once(self):
+        calls = []
+        def detailed():
+            calls.append(1)
+            return "service_or_characteristic_ids_changed"
+        entry = SimpleNamespace(domain="venta_homekit_native", entry_id="fixture")
+        active = {"config_entry_id": "fixture", "homekit_diagnostic_detail": detailed}
+        hass = SimpleNamespace(data={"venta_homekit_native": active})
+        self.assertEqual(await diag.async_get_config_entry_diagnostics(hass, entry), {
+            "homekit_layout_change": "layout_changed",
+            "homekit_layout_detail": "service_or_characteristic_ids_changed",
+        })
+        self.assertEqual(len(calls), 1)
+        active["homekit_diagnostic_detail"] = lambda: {"private_name": "fixture"}
+        self.assertEqual(await diag.async_get_config_entry_diagnostics(hass, entry), {
+            "homekit_layout_change": "unverified",
+        })
+
     async def test_export_never_reads_another_entries_bridge(self):
         def not_allowed():
             self.fail("unrelated config entry must not query the active bridge")

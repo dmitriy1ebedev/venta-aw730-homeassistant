@@ -206,11 +206,13 @@ def collect_diagnostics(
 
 class _HAPSnapshot:
     """Ephemeral evidence. Never print digests or store raw HAP descriptors."""
-    __slots__ = ("_ordered", "_by_aid")
+    __slots__ = ("_ordered", "_by_aid", "_members", "_allocation")
 
-    def __init__(self, ordered: bytes, by_aid: bytes) -> None:
+    def __init__(self, ordered: bytes, by_aid: bytes, members: bytes, allocation: bytes) -> None:
         self._ordered = ordered
         self._by_aid = by_aid
+        self._members = members
+        self._allocation = allocation
 
 
 def _capture_hap(bridge) -> _HAPSnapshot | None:
@@ -257,9 +259,19 @@ def _capture_hap(bridge) -> _HAPSnapshot | None:
 
         # Normalize only the outer AID order. Any IID/metadata/order change
         # inside an accessory is intentionally classified as a layout change.
+        ordered_by_aid = sorted(accessories, key=lambda node: node["aid"])
+        assignments = [
+            (acc["aid"], sorted(
+                (svc["iid"], sorted(char["iid"] for char in svc["characteristics"]))
+                for svc in acc["services"]
+            ))
+            for acc in ordered_by_aid
+        ]
         return _HAPSnapshot(
             fingerprint(accessories),
-            fingerprint(sorted(accessories, key=lambda node: node["aid"])),
+            fingerprint(ordered_by_aid),
+            fingerprint(sorted(aids)),
+            fingerprint(assignments),
         )
     except (AttributeError, KeyError, TypeError, ValueError, RuntimeError):
         return None
@@ -274,6 +286,18 @@ def _classify_hap(before: _HAPSnapshot | None, after: _HAPSnapshot | None) -> st
     if before._ordered != after._ordered:
         return "aid_order_only"
     return "unchanged"
+
+
+def _classify_hap_detail(before: _HAPSnapshot | None, after: _HAPSnapshot | None) -> str:
+    """Distinguish loss of an AID and changed IID associations without exporting IDs."""
+    category = _classify_hap(before, after)
+    if category != "layout_changed" or before is None or after is None:
+        return category
+    if before._members != after._members:
+        return "accessory_set_changed"
+    if before._allocation != after._allocation:
+        return "service_or_characteristic_ids_changed"
+    return "descriptor_changed"
 
 
 def _selected_hap_bridge(hass: Any, entry_id: str | None, ready_state: Any) -> Any:
@@ -311,7 +335,7 @@ def remember_homekit_layout(
 
 
 def homekit_layout_change(
-    hass: Any, entry_id: str | None, *, ready_state: Any,
+    hass: Any, entry_id: str | None, *, ready_state: Any, detailed: bool = False,
 ) -> str:
     """Report one class. No configuration, storage or pairing data are read."""
     all_data = getattr(hass, "data", None)
@@ -319,7 +343,8 @@ def homekit_layout_change(
     sample = data.get("homekit_layout_at_ready") if isinstance(data, dict) else None
     if sample is None or sample[0] != entry_id:
         return "unverified"
-    return _classify_hap(sample[1], _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state)))
+    classify = _classify_hap_detail if detailed else _classify_hap
+    return classify(sample[1], _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state)))
 
 
 async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str, str]:
@@ -331,6 +356,15 @@ async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str,
         return result
     owner = data.get("config_entry_id")
     if owner is not None and owner != getattr(entry, "entry_id", None):
+        return result
+    detailed = data.get("homekit_diagnostic_detail")
+    if callable(detailed):
+        detail = detailed()
+        if type(detail) is str:
+            if detail in {"accessory_set_changed", "service_or_characteristic_ids_changed", "descriptor_changed"}:
+                return {"homekit_layout_change": "layout_changed", "homekit_layout_detail": detail}
+            if detail in {"unchanged", "aid_order_only"}:
+                return {"homekit_layout_change": detail}
         return result
     sample = data.get("homekit_diagnostic")
     if callable(sample):

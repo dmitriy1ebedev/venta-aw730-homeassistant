@@ -166,6 +166,24 @@ class HAPClassificationTests(unittest.TestCase):
         )
         self.assertEqual(layout._classify_hap(base, self.capture(bridge, other)), "layout_changed")
 
+    def test_detail_distinguishes_membership_allocations_and_metadata(self):
+        bridge, venta, other = (self.node(i) for i in (1, 2, 3))
+        before = self.capture(bridge, venta, other)
+        metadata = self.node(2, max_value=42)
+        changed_iid = self.node(2)
+        changed_iid["services"][0]["characteristics"][0]["iid"] = 12
+        samples = (
+            (None, "unverified"),
+            (self.capture(bridge, venta, other), "unchanged"),
+            (self.capture(bridge, other, venta), "aid_order_only"),
+            (self.capture(bridge, other), "accessory_set_changed"),
+            (self.capture(bridge, changed_iid, other), "service_or_characteristic_ids_changed"),
+            (self.capture(bridge, metadata, other), "descriptor_changed"),
+        )
+        for sample, expected in samples:
+            with self.subTest(expected=expected):
+                self.assertEqual(layout._classify_hap_detail(before, sample), expected)
+
     def test_rejects_duplicate_ids_and_characteristic_values(self):
         bridge, venta = self.node(1), self.node(2)
         good = self.capture(bridge, venta)
