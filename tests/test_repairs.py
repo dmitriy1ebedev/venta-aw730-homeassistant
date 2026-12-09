@@ -67,6 +67,8 @@ class VentaRepairTests(unittest.TestCase):
             },
         )
         self.hass = self.fixture.hass
+        self.states = {"humidifier.venta_fixture": SimpleNamespace(state="off")}
+        self.hass.states = SimpleNamespace(get=self.states.get)
         self.hass.config_entries.async_get_entry = lambda item: (
             self.entry if item == self.entry.entry_id else None
         )
@@ -111,6 +113,25 @@ class VentaRepairTests(unittest.TestCase):
         self.assertEqual(complete["type"], "create_entry")
         self.assertEqual(complete["data"], {})
         self.assertEqual(self.entry.data["led_entity"], "switch.led_power")
+
+    def test_registered_source_must_be_available_when_confirmation_arrives(self):
+        self.assertEqual(self.run_flow(self.flow.async_step_init())["errors"], {})
+        root = self.entry.data["humidifier_entity"]
+        for value in ("unavailable", "unknown", None):
+            with self.subTest(value=value):
+                if value is None:
+                    self.states.pop(root)
+                else:
+                    self.states[root] = SimpleNamespace(state=value)
+                result = self.run_flow(self.flow.async_step_init({"confirm_review": True}))
+                self.assertEqual(result["type"], "form")
+                self.assertEqual(result["errors"], {"base": "source_not_available"})
+        self.states[root] = SimpleNamespace(state="off")
+        self.assertEqual(
+            self.run_flow(self.flow.async_step_init({"confirm_review": True}))["type"],
+            "create_entry",
+        )
+        self.assertEqual(self.fixture.entry_updates, [])
 
     def test_missing_led_blocks_repair_completion(self):
         self.hass.registry.entities.pop("switch.led_power")

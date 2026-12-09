@@ -12,7 +12,7 @@ import voluptuous as vol
 from homeassistant.components.repairs import RepairsFlow
 
 from . import DOMAIN
-from .binding_review import BRIDGE, review_proposal
+from .binding_review import BRIDGE, SOURCE, review_proposal
 from .entity_discovery import ROLES
 
 
@@ -48,6 +48,16 @@ class VentaBindingRepairFlow(RepairsFlow):
                 step_id="init",
                 data_schema=vol.Schema({vol.Required("confirm_review", default=False): bool}),
                 errors={"base": "binding_not_restored"},
+            )
+        # The registry can retain an entity while its LocalTuya link is down.
+        # Check the primary state again on confirmation, without sending a
+        # LAN command. A powered-off but available washer is a valid source.
+        source_state = self.hass.states.get(refreshed[SOURCE])
+        if source_state is None or source_state.state not in ("on", "off"):
+            return self.async_show_form(
+                step_id="init",
+                data_schema=vol.Schema({vol.Required("confirm_review", default=False): bool}),
+                errors={"base": "source_not_available"},
             )
         if user_input is not None:
             if user_input.get("confirm_review") is not True:

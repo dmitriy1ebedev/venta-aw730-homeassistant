@@ -149,6 +149,7 @@
         },
         "error": {
           "binding_not_restored": "The original entities or bridge are still missing or changed.",
+          "source_not_available": "The LocalTuya washer is still unavailable. Wait for it to reconnect, then check again.",
           "review_confirmation_required": "Confirm review of the original mapping."
         },
         "abort": {
