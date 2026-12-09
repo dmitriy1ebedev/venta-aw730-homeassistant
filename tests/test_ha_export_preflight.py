@@ -24,6 +24,41 @@ def check(rows):
 
 
 class ExportPreflightTests(unittest.TestCase):
+    def test_optional_export_profiles(self):
+        profiles = [
+            ("ha_only", None, None, [], {}),
+            ("homekit", "hk", None, baseline()[:1], {"homekit": "legacy"}),
+            ("alice", None, "alice", baseline()[1:], {"alice": "legacy"}),
+            ("both", "hk", "alice", baseline(), {"homekit": "legacy", "alice": "legacy"}),
+        ]
+        for profile, hk, alice, rows, expected in profiles:
+            with self.subTest(profile=profile):
+                report = check_exports(rows, legacy=OLD, native=NEW,
+                                       homekit=hk, alice=alice, profile=profile)
+                self.assertEqual(report["baseline"], expected)
+                self.assertEqual(report["status"], "requires_identity_verification"
+                                 if expected else "verified_no_external_export")
+
+    def test_optional_profile_does_not_ignore_unselected_exports_or_bad_inputs(self):
+        for profile, hk, alice, reason in (
+                ("homekit", "hk", None, "unexpected_venta_export"),
+                ("ha_only", None, None, "unexpected_venta_export"),
+                ("homekit", "hk", "alice", "invalid_export_inventory"),
+                ("both", "hk", None, "invalid_export_inventory"),
+                ("invalid", None, None, "invalid_export_inventory")):
+            with self.subTest(profile=profile, reason=reason):
+                report = check_exports(baseline(), legacy=OLD, native=NEW,
+                                       homekit=hk, alice=alice, profile=profile)
+                self.assertEqual(report["status"], "blocked")
+                self.assertIn(reason, report["reasons"])
+
+    def test_ha_only_does_not_assume_unobservable_exports_are_empty(self):
+        report = check_exports([row("homekit", "unreadable", error="no data")],
+                               legacy=OLD, native=NEW, homekit=None, alice=None,
+                               profile="ha_only")
+        self.assertEqual(report["status"], "blocked")
+        self.assertIn("unverified_export_entry", report["reasons"])
+
     def test_existing_exports_preserve_names_without_approving_cutover(self):
         rows = baseline()
         before = json.dumps(rows)

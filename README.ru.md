@@ -7,7 +7,7 @@
 [![Проверки CI](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml/badge.svg)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml)
 [![Версия 1.3.7](https://img.shields.io/badge/version-1.3.7-yellow)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases)
 
-**1.3.7 — неопубликованный кандидат на приёмку.** Общедоступные версии находятся в Releases.
+**Опубликованная версия: [1.3.7](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases/tag/v1.3.7).** Описанный ниже мастер использует подключение LocalTuya.
 [![Home Assistant](https://img.shields.io/badge/Home_Assistant-2026.11%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![Apple HomeKit](https://img.shields.io/badge/Apple-HomeKit-111111?logo=apple&logoColor=white)](https://www.home-assistant.io/integrations/homekit/)
 [![Алиса](https://img.shields.io/badge/Yandex-Alice-FFCC00)](https://docs.yaha-cloud.ru/)
@@ -25,6 +25,8 @@
 
 ## Установка
 
+**Перед установкой.** Для новой AW730 сначала проверьте, что экземпляр поддерживает Smart Life / Tuya и виден в вашем аккаунте. Работа подтверждена на варианте Tuya 3.4, а не на всех региональных ревизиях. [LocalTuya требует Device ID и local key](https://github.com/xZetsubou/hass-localtuya/blob/master/documentation/docs/usage/configure_add_device.md). Подключение новой мойки без ручных данных пока не принято.
+
 **1. Установите [LocalTuya](https://github.com/xZetsubou/hass-localtuya).** Он подключает мойку локально по протоколу Tuya 3.4. Для добавления устройства потребуются ваши данные подключения из Smart Life / Tuya.
 
 **2. Добавьте Venta AW730 как пользовательский репозиторий Marketplace.** В HA 2026.11+ откройте «Настройки → Marketplace → Добавить по ссылке», введите `dmitriy1ebedev/venta-aw730-homeassistant` и при необходимости выберите тип «Интеграция». Для пользовательского репозитория требуется подключение GitHub. Это не публикация в общем каталоге; см. [статус допуска](docs/MARKETPLACE.md). Выберите опубликованный выпуск, а не ветку разработки.
@@ -37,11 +39,13 @@
 
 Если вы добавляете устройство **до** настройки расширения Venta для HomeKit, один раз зарегистрируйте шаблон командой `python3 /config/custom_components/venta_homekit_native/install_localtuya_template.py` в терминале Home Assistant (для Container — через `docker exec`).
 
-**Обновления:** после установки новой версии Venta через Marketplace и перезапуска Home Assistant неизменённый шаблон LocalTuya синхронизируется автоматически, прежняя копия сохраняется. Пользовательский шаблон не перезаписывается. Конфигурации ранее добавленных устройств хранятся в LocalTuya отдельно; изменения их сопоставлений требуют проверки. Учётные данные и идентификаторы сущностей автоматически не переписываются. Apple Home и Алиса используют **ту же существующую сущность увлажнителя**, без второго устройства.
+**Обновления:** после установки новой версии Venta через Marketplace и перезапуска Home Assistant неизменённый шаблон LocalTuya синхронизируется автоматически, прежняя копия сохраняется. Пользовательский шаблон не перезаписывается. Конфигурации ранее добавленных устройств хранятся в LocalTuya отдельно; изменения их сопоставлений требуют проверки. Учётные данные и идентификаторы сущностей автоматически не переписываются. Для свежей установки экспортируйте только нативный увлажнитель; при обновлении существующие экспорты автоматически не переключаются.
 
-**Apple Home:** используйте существующий [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/). При новой настройке Venta 1.3.0 откройте «Настройки → Устройства и службы → Добавить интеграцию → Venta AW730», выберите существующий увлажнитель LocalTuya, мост и пять связанных сущностей. Альтернатива — [пример YAML](examples/configuration.yaml.example): подставьте свои ID, проверьте конфигурацию и перезапустите HA. Используйте только один способ настройки. Рабочую YAML-конфигурацию сохраняйте, если не решили выполнить [миграцию с проверенным резервным копированием](docs/YAML_MIGRATION.md). Не удаляйте существующую Venta и сопряжение HomeKit.
+**Home Assistant:** после появления увлажнителя в LocalTuya откройте «Настройки → Устройства и службы → Добавить интеграцию → Venta AW730» и выберите этот увлажнитель. Появится нативное устройство Venta. Для этого шага HomeKit и Алиса не нужны.
 
-**Алиса:** экспортируйте ту же сущность увлажнителя через [Yaha Cloud](https://docs.yaha-cloud.ru/) ([исходники](https://github.com/dext0r/yandex_smart_home)).
+**Apple Home:** включите один нативный увлажнитель Venta в фильтр существующего [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/#configure-filter). Если HomeKit Bridge ещё не настроен, добавьте обычный мост Home Assistant и отсканируйте его QR-код в Apple Доме. Отдельный мост для Venta не нужен. Если в Apple Доме уже есть эта мойка через LocalTuya, не добавляйте второй экземпляр: [миграция](docs/YAML_MIGRATION.md) отдельна от новой установки.
+
+**Алиса:** настройте [Yaha Cloud](https://docs.yaha-cloud.ru/) и включите один нативный увлажнитель Venta в список экспорта. Затем свяжите сервис в приложении «Дом с Алисой» и обновите список устройств. Если там уже есть мойка через LocalTuya, не добавляйте нативный дубль. Не все режимы и функции HA обязаны отображаться во внешних приложениях.
 
 ## Сервисные уведомления (1.3.0)
 

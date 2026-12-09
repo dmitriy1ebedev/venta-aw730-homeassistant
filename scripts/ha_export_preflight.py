@@ -7,17 +7,31 @@ import re
 
 _ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 _TARGETS = {"homekit": "homekit", "alice": "yandex_smart_home"}
+_PROFILES = {
+    "ha_only": frozenset(),
+    "homekit": frozenset({"homekit"}),
+    "alice": frozenset({"alice"}),
+    "both": frozenset(_TARGETS),
+}
 
 
-def check_exports(exports, *, legacy, native, homekit, alice):
-    """Return redacted evidence and blockers, never permission to apply."""
+def check_exports(exports, *, legacy, native, homekit, alice, profile="both"):
+    """Classify only the supplied inventory; never authorize applying changes.
+
+    Unselected targets must have no Venta export. Unknown rows are not treated
+    as empty, even for the Home Assistant only profile.
+    """
     baseline = {}
     reasons = set()
     target_keys = {(_TARGETS[role], entry): role
                    for role, entry in (("homekit", homekit), ("alice", alice))
                    if isinstance(entry, str) and entry}
     pair = (legacy, native)
-    if (len(target_keys) != 2 or not all(isinstance(e, str)
+    selected = _PROFILES.get(profile) if isinstance(profile, str) else None
+    if (selected is None or set(target_keys.values()) != selected
+            or any(entry is not None for role, entry in (("homekit", homekit), ("alice", alice))
+                   if role not in selected)
+            or not all(isinstance(e, str)
             and _ENTITY_ID.fullmatch(e) and e.startswith("humidifier.") for e in pair)
             or legacy == native or not isinstance(exports, list)):
         return {"baseline": {}, "status": "blocked", "reasons": ["invalid_export_inventory"]}
@@ -54,5 +68,6 @@ def check_exports(exports, *, legacy, native, homekit, alice):
                 reasons.add("missing_venta_export")
     if target_keys.keys() - seen:
         reasons.add("missing_target")
-    return {"baseline": baseline, "status": "blocked" if reasons else "requires_identity_verification",
-            "reasons": sorted(reasons)}
+    status = ("blocked" if reasons else "requires_identity_verification"
+              if selected else "verified_no_external_export")
+    return {"baseline": baseline, "status": status, "reasons": sorted(reasons)}

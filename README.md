@@ -7,7 +7,7 @@
 [![Validation](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml/badge.svg)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml)
 [![Version 1.3.7](https://img.shields.io/badge/version-1.3.7-yellow)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases)
 
-**1.3.7 is an unpublished acceptance candidate.** For public packages see Releases.
+**Published release: [1.3.7](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases/tag/v1.3.7).** The setup below reuses the LocalTuya connection.
 [![Home Assistant](https://img.shields.io/badge/Home_Assistant-2026.11%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![Apple HomeKit](https://img.shields.io/badge/Apple-HomeKit-111111?logo=apple&logoColor=white)](https://www.home-assistant.io/integrations/homekit/)
 [![Yandex Alice](https://img.shields.io/badge/Yandex-Alice-FFCC00)](https://docs.yaha-cloud.ru/)
@@ -25,6 +25,8 @@ Power, target humidity 30–70%, Auto / Manual / Sleep, five fan speeds, LED con
 
 ## Installation
 
+**Before installing.** For a new AW730, confirm that your unit supports Smart Life / Tuya and appears in your account. A Tuya 3.4 variant was verified; not every regional revision was tested. [LocalTuya requires the Device ID and local key](https://github.com/xZetsubou/hass-localtuya/blob/master/documentation/docs/usage/configure_add_device.md). Credential-free onboarding for a new unit is not yet verified.
+
 **1. Install [LocalTuya](https://github.com/xZetsubou/hass-localtuya).** The connection uses Tuya LAN protocol 3.4 and your own Smart Life / Tuya device credentials.
 
 **2. Install Venta AW730 as a custom Marketplace repository.** In HA 2026.11+, open Settings → Marketplace → Add from link and enter `dmitriy1ebedev/venta-aw730-homeassistant` (type Integration if prompted). A GitHub connection is required for custom repositories. This is not a default catalog listing; see [catalog status](docs/MARKETPLACE.md). Select the published release, not an unreleased source branch.
@@ -37,11 +39,13 @@ The [`venta_aw730.yaml` template](custom_components/venta_homekit_native/templat
 
 If you are adding the device **before** configuring the Venta HomeKit extension, register the template once with `python3 /config/custom_components/venta_homekit_native/install_localtuya_template.py` in the Home Assistant terminal (for Container installations, run it via `docker exec`).
 
-**Updates:** after updating Venta through Marketplace and restarting Home Assistant, an unmodified managed LocalTuya template is synchronized automatically with a backup of the prior version. Customized templates are never overwritten. LocalTuya stores already configured device entities separately, so changes to their mappings must be reviewed; the update does not silently rewrite device credentials or entity IDs. HomeKit and Alice export the **same existing humidifier entity**, without a second Venta device.
+**Updates:** after updating Venta through Marketplace and restarting Home Assistant, an unmodified managed LocalTuya template is synchronized automatically with a backup of the prior version. Customized templates are never overwritten. LocalTuya stores already configured device entities separately, so changes to their mappings must be reviewed; the update does not silently rewrite device credentials or entity IDs. For fresh setup, export only the native humidifier; updates do not switch existing exports automatically.
 
-**Apple Home:** configure an existing [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/). For a new Venta 1.3.0 setup, open Settings → Devices & services → Add integration → Venta AW730; select the existing LocalTuya humidifier, bridge and five associated entities. Alternatively use the [YAML example](examples/configuration.yaml.example), validate and restart HA. Choose only one configuration method. For an existing YAML installation, keep it unless you deliberately follow the [backup and migration procedure](docs/YAML_MIGRATION.md). Do not recreate your working Venta accessory or pairing.
+**Home Assistant:** once the humidifier is available in LocalTuya, open Settings → Devices & services → Add integration → Venta AW730 and select it. This creates a native Venta device. You do not need Apple Home or Alice to complete this step.
 
-**Alice:** expose the same humidifier entity with [Yaha Cloud](https://docs.yaha-cloud.ru/) ([source](https://github.com/dext0r/yandex_smart_home)).
+**Apple Home:** include the native Venta humidifier in the filter of your existing [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/#configure-filter). If you do not have a bridge yet, set up the standard Home Assistant bridge and scan its QR code in Apple Home. A dedicated Venta bridge is not needed. If the washer already appears via LocalTuya, do not add a second instance; [migration](docs/YAML_MIGRATION.md) is separate from new setup.
+
+**Alice:** configure [Yaha Cloud](https://docs.yaha-cloud.ru/) and include only the native Venta humidifier in its export list. Link the service in the Yandex Smart Home app and refresh the device list. If the washer is already listed via LocalTuya, do not duplicate it. External apps do not necessarily expose every HA feature.
 
 ## Service advisories (1.3.0)
 

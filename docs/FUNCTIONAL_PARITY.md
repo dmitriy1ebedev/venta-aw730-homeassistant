@@ -10,12 +10,12 @@ measurements. DP numbers are from the bundled template, not a discovery result.
 | Function / Функция | Template DP | Evidence / Проверка |
 | --- | --- | --- |
 | Humidifier power / Питание | 1 | On 1.3.7 native turn-on and turn-off were confirmed against both HA states on 9 December. The final state was off on both. |
-| Target humidity / Уставка | 13 | On 1.3.7 the humidifier path confirmed 55→60→55 in primary HA. Native number reads the same 55%; its own service write is not yet accepted. |
+| Target humidity / Уставка | 13 | On 1.3.7 the humidifier path confirmed 55→60→55 in primary HA. The separate native number setter also confirmed 55→60→55 on both humidifiers and both number entities. |
 | Room RH and temperature / Влажность и температура | 14, 10 | Both native and source report values; latest checked 50% and 23 °C. Sensor calibration not tested. |
 | Mode / Режим | 24 | Source and native reported `unknown`, including with power on. The list Auto/Manual/Sleep is available but does not prove a running mode. No live mode writes. |
 | Five fan speeds / Скорости | 105 | Native speed selector confirmed 3→2→3 after installation of 1.3.7. Native percentage fan service can also select Manual; that separate path is not accepted while the starting mode is unknown. |
 | LED power and brightness / Свет и яркость | 114, 106 | On powered 1.3.7 native `light.turn_on` (223 then 255) produced 8→7→8 on both selectors; native `light.turn_off` extinguished the LED while the washer remained on. On one snapshot after power-on the proxy switch lagged the source/light; re-read before commands. The final LED was off with level 8 and AQI. |
-| Eight LED colours / Цвета LED | 113 | AQI agrees with LocalTuya. Earlier powered test covered AQI→blue→AQI; 1.3.7 selector write and the older template switches are not individually accepted. |
+| Eight LED colours / Цвета LED | 113 | On powered 1.3.7, the native colour selector produced AQI→blue→AQI on both selectors; brightness remained at 8. Legacy template switches were not tested individually. |
 | Hybrid and RH correction / Гибрид и поправка RH | 112, 116 | Hybrid was on and not changed. On powered 1.3.7 the native RH offset setter produced +10→+9→+10 on both sources. While off the +9 write was not confirmed and both stayed at +10. |
 | PM2.5 and water level / PM2.5 и вода | 32, 102 | Native and source reported matching values in primary HA; no physical calibration or low-water simulation. |
 | Filter, cleaning and service counters / Счётчики | 101, 109, 111 | Native and source values were present and matched in primary HA. |
@@ -31,8 +31,7 @@ measurements. DP numbers are from the bundled template, not a discovery result.
   it does not prove the running mapping. No second Tuya connection, raw
   diagnostics dump, LocalTuya key collection, or blind mapping change.
 - With a verified, restorable starting state, test reversible operations on the
-  primary HA: mode, native fan, separate target-humidity number setter, LED
-  colour and hybrid mode. Compare each command against source readback and restore the
+  primary HA: mode, native fan and hybrid mode. Compare each command against source readback and restore the
   original state. Matching state without a transition is not a command test.
 - Do not use a reset to prove parity or start Turbo without the manufacturer’s
   required purifier setup and empty tray. Preserve both existing exports.
