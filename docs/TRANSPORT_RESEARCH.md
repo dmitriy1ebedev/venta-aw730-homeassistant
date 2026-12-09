@@ -145,7 +145,48 @@ required fields (device ID, local key, product ID), and region/profile support.
 Then verify a supported transport handoff or keep the existing LocalTuya setup.
 This is a research disposition, not a positive live QR or migration result.
 
+## AW730 factory-new local pairing (V142-02)
+
+**Decision: NO-GO for a supported, entirely offline first pairing on stock
+AW730 as of 2026-12-10.** This is a research decision, not a hardware test
+or a claim that all custom firmware is impossible. Reproduce it as follows:
+
+1. Open the [AW730/AW735 manufacturer manual, pp. 39–40](https://www.venta-air.com/media/bb/1e/2c/1785255024/Venta-Manual_Aerostyle-Compact-AW7xx-int-2026-07.pdf?ts=1785255024#page=39).
+   It confirms a factory-start hotspot and a Bluetooth-assisted Smart Life
+   setup on 2.4 GHz, requiring an account sign-in. It does not document a
+   standalone AW730 browser setup, offline activation, or key export.
+2. Compare [Tuya Smart App SDK AP mode, Get a token](https://developer.tuya.com/en/docs/app-development/hotspot-mode?id=Kaixk6wxla1oy)
+   and [TuyaOS Device Binding over LAN](https://developer.tuya.com/en/docs/iot-device-dev/TuyaOS-iot_abi_device_active_lan?id=Kcogfpv7g7eb9).
+   Standard AP pairing needs a token from the cloud. The TuyaOS LAN
+   binding reference still sends an activation token; support for the
+   Tuya LAN 3.4 runtime does not establish the required factory feature.
+3. Check the strongest apparent exception, [TuyaOS Activate Devices in AP
+   Without Internet](https://developer.tuya.com/en/docs/iot-device-dev/TuyaOS-iot_abi_device_active_AP?id=Kc67tav8dr57j).
+   The device itself can lack internet, but the phone still proxies
+   activation to the cloud. That does not satisfy no internet at either end.
+4. The [Venta firmware updater](https://www.venta-air.com/en_ch/Service/App-Update-Original-Connect/)
+   names Original Connect, not AW730/AW735. Do not use its image or setup
+   procedure as AW730 evidence. The checked AW730 vendor materials establish
+   supported pairing and radio capabilities, not module silicon, firmware
+   payload, or an official standalone AW730 updater. No verified public
+   AW730 image was identified; nothing was downloaded or flashed.
+
+Reopen only for an AW730-specific supported offline provisioning contract
+or an approved stock AW730 sample demonstrating initial activation and
+local set/readback while both the device and commissioning client lack
+internet. Neither a hotspot alone nor LAN control after prior cloud
+pairing would qualify. Preserve existing LocalTuya and Smart Life setup;
+V140-10 QR onboarding and V140-11 offline runtime remain distinct open
+items.
+
 ## По-русски
+
+Первичная настройка AW730 по подтверждённому штатному пути требует
+входа в Smart Life. Локальная точка доступа служит для связи с мойкой,
+а не заменяет облачную активацию. Даже сценарий Tuya с устройством без
+интернета выполняет активацию через телефон. Поэтому полностью офлайн
+настройку не обещаем; это не ограничение уже настроенного локального
+управления. Рабочую мойку и её привязку не меняли.
 
 Штатный LocalTuya остаётся рабочим транспортом. Публичные исходники
 подтверждают различия протоколов, возможность смены ключа при повторном
