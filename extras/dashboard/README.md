@@ -36,6 +36,34 @@ use this card.
 регистрации, автоматического изменения recorder или облачной отправки данных.
 Оверрайд more-info не нужен для работы панели.
 
+## Native Venta entities (development example, V141-03)
+
+- Add [native-card.yaml](native-card.yaml) as a manual Lovelace card. It
+  uses the built-in [Entities card](https://www.home-assistant.io/dashboards/entities/),
+  not the optional JavaScript above, and has no group power toggle.
+- In **Settings → Devices & services → Venta AW730**, open the native
+  device's entity list and copy the actual entity IDs. The example
+  `venta_native_*` IDs are placeholders. Do not match by display name
+  or use similarly named LocalTuya/template entities. Remove missing
+  optional rows. Leave the existing card unchanged until acceptance.
+- [native-automation.yaml](native-automation.yaml) is an optional
+  [YAML example](https://www.home-assistant.io/docs/automation/yaml/),
+  not included or enabled automatically. Use the same native humidifier
+  ID in both locations. The example starts disabled and its scheduled run
+  only sets a target if the washer is already on; it does not start the
+  washer or change operating mode. Do not use “Run actions” to verify the
+  condition, because that bypasses normal trigger/condition evaluation.
+  Review the trace of a scheduled run and verify the setpoint on the native
+  device. Leave it disabled if not wanted; remove the temporary card
+  or example automation to undo the trial. No export changes are needed.
+
+**По-русски:** для нативных сущностей есть [штатная карточка HA](native-card.yaml)
+без JS. Скопируйте ID из интеграции Venta AW730, а не из LocalTuya и не по
+похожим названиям. [Пример автоматизации](native-automation.yaml) изначально
+выключен и меняет только целевую влажность уже включённой мойки.
+Карточку и автоматизацию нужно отдельно принять на рабочем HA; проверка
+YAML в тестах не подтверждает работу физического устройства.
+
 ## Verification
 
 The browser fixture in `tests/dashboard_browser.html` uses synthetic HA states

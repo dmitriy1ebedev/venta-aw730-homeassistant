@@ -1,0 +1,14 @@
+# Manual Lovelace card. All venta_native_* IDs are examples, not defaults.
+# Pick entities from the Venta AW730 integration (not the LocalTuya device).
+# Remove rows for any optional sensors that are not configured.
+type: entities
+title: Venta AW730
+show_header_toggle: false
+entities:
+  - humidifier.venta_native_aw730
+  - fan.venta_native_aw730_speed
+  - light.venta_native_aw730_led
+  - sensor.venta_native_aw730_humidity
+  - sensor.venta_native_aw730_temperature
+  - sensor.venta_native_aw730_pm25
+  - sensor.venta_native_aw730_water_level

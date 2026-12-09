@@ -1,0 +1,19 @@
+# Optional HA automation example; disabled on startup. Review before enabling.
+# Replace BOTH IDs with the same entity from the Venta AW730 integration.
+- id: venta_native_aw730_morning_target_example
+  alias: "Venta AW730: morning humidity target (example)"
+  initial_state: false
+  mode: single
+  triggers:
+    - trigger: time
+      at: "08:00:00"
+  conditions:
+    - condition: state
+      entity_id: humidifier.venta_native_aw730
+      state: "on"
+  actions:
+    - action: humidifier.set_humidity
+      target:
+        entity_id: humidifier.venta_native_aw730
+      data:
+        humidity: 55

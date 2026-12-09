@@ -15,6 +15,29 @@ class DashboardContractTests(unittest.TestCase):
         history = {entity for graph in graphs for entity in graph["entities"]}
         self.assertEqual(history, {card[role] for role in ("humidity", "temperature", "pm25", "fan", "water_level")})
 
+    def test_native_examples_share_the_native_humidifier_without_autostart(self):
+        directory = ROOT / "extras/dashboard"
+        card = yaml.safe_load((directory / "native-card.yaml").read_text())
+        auto = yaml.safe_load((directory / "native-automation.yaml").read_text())[0]
+        self.assertEqual(card["type"], "entities")
+        self.assertIs(card["show_header_toggle"], False)
+        entities = card["entities"]
+        self.assertEqual(
+            {entity.split(".")[0] for entity in entities},
+            {"humidifier", "fan", "light", "sensor"},
+        )
+        self.assertTrue(all(".venta_native_" in entity for entity in entities))
+        target = next(entity for entity in entities if entity.startswith("humidifier."))
+        self.assertIs(auto["initial_state"], False)
+        self.assertEqual(auto["conditions"], [
+            {"condition": "state", "entity_id": target, "state": "on"},
+        ])
+        self.assertEqual(auto["actions"], [{
+            "action": "humidifier.set_humidity",
+            "target": {"entity_id": target},
+            "data": {"humidity": 55},
+        }])
+
     def test_browser_fixture_and_ci_are_mandatory_on_github(self):
         fixture = (ROOT / "tests/dashboard_browser.html").read_text()
         self.assertIn('data-result="PENDING"', fixture)
