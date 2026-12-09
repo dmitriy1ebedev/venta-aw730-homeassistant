@@ -638,6 +638,19 @@ def rollback(root: Path, ledger: Path, *, restore_storage: bool = True) -> dict:
         p["live"].is_dir()
         and manifest_version(p["live"] / "manifest.json") == NEW
     )
+    quarantined = None
+    if candidate_active:
+        # The protected ledger can reside on a separate mount. Keep the failed
+        # component on the HA config mount and outside HA's component discovery.
+        transfer = root / ".venta-release-transfer"
+        transfer.mkdir(mode=0o700, exist_ok=True)
+        if transfer.is_symlink() or transfer.stat().st_mode & 0o077:
+            raise ValueError("insecure_release_transfer_permissions")
+        if transfer.stat().st_dev != p["live"].parent.stat().st_dev:
+            raise ValueError("release_transfer_requires_atomic_same_device")
+        quarantined = transfer / (".venta-failed-" + NEW)
+        if quarantined.exists() or quarantined.is_symlink():
+            raise ValueError("canary_quarantine_already_exists")
     affected = candidate_active or p["displaced"].is_dir()
     if affected and restore_storage:
         # Validate all snapshots BEFORE stopping the working HA process.
@@ -661,11 +674,7 @@ def rollback(root: Path, ledger: Path, *, restore_storage: bool = True) -> dict:
             )
             if stopped.returncode != 0:
                 raise RuntimeError("could_not_stop_homeassistant_for_rollback")
-    if candidate_active:
-        # Quarantine the canary for diagnosis; no deletion.
-        quarantined = p["base"] / "failed_candidate"
-        if quarantined.exists():
-            raise ValueError("canary_quarantine_already_exists")
+    if quarantined is not None:
         os.replace(p["live"], quarantined)
     if p["displaced"].is_dir():
         os.replace(p["displaced"], p["live"])

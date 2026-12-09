@@ -517,6 +517,55 @@ class VentaReleaseTransactionTests(unittest.TestCase):
             "ROLLBACK_VERIFIED",
         )
 
+    def test_rollback_quarantines_candidate_on_config_mount(self):
+        self.stage()
+        self.install()
+        from errno import EXDEV
+
+        candidate = rel.component_fingerprint(self.component)
+        replace = os.replace
+
+        def mounted_replace(src, dest):
+            if Path(src).is_relative_to(self.ledger) != Path(dest).is_relative_to(self.ledger):
+                raise OSError(EXDEV, "simulated separate release-ledger mount")
+            return replace(src, dest)
+
+        with patch.object(rel.os, "replace", side_effect=mounted_replace), patch.object(
+            rel.subprocess, "run", side_effect=[
+                SimpleNamespace(returncode=0, stdout="true"),
+                SimpleNamespace(returncode=0),
+            ],
+        ):
+            rel.rollback(self.root, self.ledger)
+        quarantined = self.root / ".venta-release-transfer" / (".venta-failed-" + rel.NEW)
+        self.assertEqual(rel.component_fingerprint(quarantined), candidate)
+        self.assertEqual(
+            rel.verify_rollback(self.root, self.ledger, check_health=False)["status"],
+            "ROLLBACK_VERIFIED",
+        )
+
+    def test_rollback_rejects_existing_quarantine_before_stopping_ha(self):
+        self.stage()
+        self.install()
+        transfer = self.root / ".venta-release-transfer"
+        transfer.mkdir(mode=0o700, exist_ok=True)
+        quarantine = transfer / (".venta-failed-" + rel.NEW)
+        for symlink in (False, True):
+            with self.subTest(symlink=symlink):
+                if symlink:
+                    quarantine.symlink_to(transfer / "missing", target_is_directory=True)
+                else:
+                    quarantine.mkdir()
+                with patch.object(rel.subprocess, "run") as docker:
+                    with self.assertRaisesRegex(ValueError, "canary_quarantine_already_exists"):
+                        rel.rollback(self.root, self.ledger)
+                docker.assert_not_called()
+                self.assertEqual(rel.manifest_version(self.component / "manifest.json"), rel.NEW)
+                if symlink:
+                    quarantine.unlink()
+                else:
+                    quarantine.rmdir()
+
     def test_rollback_preserves_unrelated_ha_changes_and_hap_revision(self):
         self.stage()
         self.install()
