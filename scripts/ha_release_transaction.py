@@ -441,12 +441,25 @@ def install(root: Path, ledger: Path) -> dict:
     validate_live_code(p["live"], EXPECTED_OLD_INIT_SHA256)
     if NEW in PATCH_TRANSFER_VERSIONS:
         reject_duplicate_manifests(p["live"].parent)
-        rel = ".storage/core.config_entries"
-        expected = safe_regular(p["guard"] / rel)
-        live = safe_regular(root / rel)
-        check_homekit_yaml_boot_baseline(live)
-        if sha(expected) != meta["originals"].get(rel) or not protected_identity_matches(expected, live, rel):
-            raise ValueError("protected_config_entries_changed_since_stage")
+        # Check the whole protected baseline before taking either live rename.
+        # A drift already present here is not caused by the candidate, and a
+        # pre-install rollback must not overwrite that live change.
+        for rel in required_paths(meta["bridge_id"]):
+            expected = safe_regular(p["guard"] / rel)
+            if sha(expected) != meta["originals"].get(rel):
+                raise ValueError("private_release_guard_corrupt")
+            try:
+                live = safe_regular(root / rel)
+            except (OSError, ValueError):
+                category = protected_identity_problem(expected, None, rel)
+                prefix = "" if category.startswith("protected_") else "protected_"
+                raise ValueError(f"{prefix}{category}_changed_since_stage") from None
+            if rel == ".storage/core.config_entries":
+                check_homekit_yaml_boot_baseline(live)
+            if not protected_identity_matches(expected, live, rel):
+                category = protected_identity_problem(expected, live, rel)
+                prefix = "" if category.startswith("protected_") else "protected_"
+                raise ValueError(f"{prefix}{category}_changed_since_stage")
     require_fingerprint(p["live"], meta.get("previous_tree"), "live_component_changed_since_stage")
     require_fingerprint(p["staged"], meta.get("candidate_tree"), "staged_component_changed_since_stage")
     os.replace(p["live"], p["displaced"])

@@ -375,6 +375,35 @@ class VentaReleaseTransactionTests(unittest.TestCase):
                 self.install()
         self.assertEqual(rel.manifest_version(self.component / "manifest.json"), rel.EXPECTED_OLD)
 
+    def test_patch_rejects_homekit_hash_drift_before_swap_without_restoring_it(self):
+        name = f".storage/homekit.{self.BRIDGE}.state"
+        path = self.root / name
+        with patch.object(rel, "PATCH_TRANSFER_VERSIONS", {rel.NEW}):
+            self.stage()
+            updated = json.loads(self.files[name])
+            updated["accessories_hash"] = "new-live-graph"
+            path.write_text(json.dumps(updated))
+            with self.assertRaisesRegex(
+                ValueError, "protected_homekit_accessories_hash_changed_since_stage"
+            ):
+                self.install()
+            with patch.object(rel.subprocess, "run") as docker:
+                rel.rollback(self.root, self.ledger)
+            docker.assert_not_called()
+        self.assertEqual(json.loads(path.read_bytes()), updated)
+        self.assertEqual(rel.manifest_version(self.component / "manifest.json"),
+                         rel.EXPECTED_OLD)
+
+    def test_patch_allows_homekit_revision_only_before_swap(self):
+        path = self.root / f".storage/homekit.{self.BRIDGE}.state"
+        with patch.object(rel, "PATCH_TRANSFER_VERSIONS", {rel.NEW}):
+            self.stage()
+            updated = json.loads(path.read_bytes())
+            updated["config_version"] += 1
+            path.write_text(json.dumps(updated))
+            self.install()
+        self.assertEqual(rel.manifest_version(self.component / "manifest.json"), rel.NEW)
+
     def test_postboot_metadata_changes_do_not_trigger_rollback(self):
         entry_file = self.root / ".storage/core.config_entries"
         original = json.loads(entry_file.read_text())
