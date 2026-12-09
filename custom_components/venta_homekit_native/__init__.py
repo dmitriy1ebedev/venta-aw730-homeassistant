@@ -552,6 +552,12 @@ async def async_setup(hass: HomeAssistant, config: dict, *, _from_entry=False) -
     hass.services.async_register(DOMAIN, "reload_venta", manual_reload)
 
     @callback
+    def read_homekit_layout(entry_id=bridge.entry_id):
+        return homekit_layout_change(hass, entry_id, ready_state=STATUS_RUNNING)
+
+    hass.data[DOMAIN]["homekit_diagnostic"] = read_homekit_layout
+
+    @callback
     def log_diagnostics(_):
         # Explicit, read-only request. Report only allow-listed statuses;
         # never log raw device state/attributes, entity IDs or pairing data.
@@ -570,9 +576,7 @@ async def async_setup(hass: HomeAssistant, config: dict, *, _from_entry=False) -
             integration_dir=Path(__file__).resolve().parent,
             homekit_ready_state=STATUS_RUNNING,
         )
-        report["homekit_layout_change"] = homekit_layout_change(
-            hass, BRIDGE_ENTRY, ready_state=STATUS_RUNNING,
-        )
+        report["homekit_layout_change"] = read_homekit_layout()
         _LOGGER.info("Venta diagnostic status: %s", json.dumps(report, sort_keys=True))
         return report
 

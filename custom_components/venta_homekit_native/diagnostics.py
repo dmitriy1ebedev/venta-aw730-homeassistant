@@ -320,3 +320,21 @@ def homekit_layout_change(
     if sample is None or sample[0] != entry_id:
         return "unverified"
     return _classify_hap(sample[1], _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state)))
+
+
+async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str, str]:
+    """Expose one privacy-safe category through the standard HA download."""
+    domain = "venta_homekit_native"
+    data = getattr(hass, "data", {}).get(domain)
+    result = {"homekit_layout_change": "unverified"}
+    if getattr(entry, "domain", None) != domain or not isinstance(data, dict):
+        return result
+    owner = data.get("config_entry_id")
+    if owner is not None and owner != getattr(entry, "entry_id", None):
+        return result
+    sample = data.get("homekit_diagnostic")
+    if callable(sample):
+        category = sample()
+        if type(category) is str and category in {"unchanged", "aid_order_only", "layout_changed"}:
+            result["homekit_layout_change"] = category
+    return result

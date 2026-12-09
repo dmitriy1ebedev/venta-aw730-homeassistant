@@ -44,6 +44,40 @@ class FakeEntries:
         return self.bridge if value == "fixture_bridge_private_id" else None
 
 
+class DiagnosticsDownloadTests(unittest.IsolatedAsyncioTestCase):
+    async def test_export_contains_only_allowlisted_homekit_category(self):
+        hass = SimpleNamespace(data={"venta_homekit_native": {
+            "homekit_diagnostic": lambda: "aid_order_only",
+            "config_entry_id": "fixture",
+            "private": "do-not-export",
+        }})
+        entry = SimpleNamespace(domain="venta_homekit_native", entry_id="fixture")
+        self.assertEqual(await diag.async_get_config_entry_diagnostics(hass, entry), {
+            "homekit_layout_change": "aid_order_only",
+        })
+
+    async def test_export_never_reads_another_entries_bridge(self):
+        def not_allowed():
+            self.fail("unrelated config entry must not query the active bridge")
+        hass = SimpleNamespace(data={"venta_homekit_native": {
+            "homekit_diagnostic": not_allowed, "config_entry_id": "another",
+        }})
+        entry = SimpleNamespace(domain="venta_homekit_native", entry_id="fixture")
+        self.assertEqual(await diag.async_get_config_entry_diagnostics(hass, entry), {
+            "homekit_layout_change": "unverified",
+        })
+
+    async def test_missing_or_unexpected_sample_fails_closed(self):
+        entry = SimpleNamespace(domain="venta_homekit_native", entry_id="fixture")
+        hass = SimpleNamespace(data={"venta_homekit_native": {}})
+        for sample in (None, lambda: {"name": "private"}, lambda: "PRIVATE"):
+            with self.subTest(sample=sample):
+                hass.data["venta_homekit_native"]["homekit_diagnostic"] = sample
+                self.assertEqual(await diag.async_get_config_entry_diagnostics(hass, entry), {
+                    "homekit_layout_change": "unverified",
+                })
+
+
 class DiagnosticsContractTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
