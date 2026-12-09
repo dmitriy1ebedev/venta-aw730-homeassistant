@@ -785,9 +785,18 @@ def rollback_identity_witness(base: Path, meta: dict) -> dict:
         first = safe_regular(base / "first_identity_drift", max_size=128).decode("ascii").strip()
     except (OSError, ValueError):
         first = None
-    found = meta.get("rollback_drift_categories")
+    return sanitized_identity_witness({
+        "first_rejection": first, "before_restore": meta.get("rollback_drift_categories"),
+    })
+
+
+def sanitized_identity_witness(data: object) -> dict:
+    first = data.get("first_rejection") if isinstance(data, dict) else None
+    found = data.get("before_restore") if isinstance(data, dict) else None
     return {
-        "first_rejection": first if first in _IDENTITY_WITNESS_CATEGORIES else None,
+        "first_rejection": (
+            first if isinstance(first, str) and first in _IDENTITY_WITNESS_CATEGORIES else None
+        ),
         "before_restore": (
             sorted(set(found))
             if isinstance(found, list) and len(found) <= len(_IDENTITY_WITNESS_CATEGORIES)
@@ -795,6 +804,33 @@ def rollback_identity_witness(base: Path, meta: dict) -> dict:
             else None
         ),
     }
+
+
+def deployment_failure_report(failure: Exception, rollback_result: object) -> dict:
+    """Build a public runner result only from the verified rollback of this profile."""
+    reason = str(failure)
+    if reason.startswith("IDENTITY_DRIFT_") and reason[len("IDENTITY_DRIFT_"):] in _IDENTITY_WITNESS_CATEGORIES:
+        failed_stage = reason
+    elif reason in {"HEALTH_PENDING", "candidate_not_installed", "installed_component_fingerprint_mismatch",
+                    "private_release_guard_corrupt", "missing_production_verify"}:
+        failed_stage = reason
+    elif isinstance(failure, OSError) and type(failure.errno) is int and 1 <= failure.errno <= 4095:
+        failed_stage = f"OSError_errno_{failure.errno}"
+    else:
+        failed_stage = "RELEASE_GATE_FAILED"
+    verified = (
+        isinstance(rollback_result, dict)
+        and rollback_result.get("status") == "ROLLBACK_VERIFIED"
+        and rollback_result.get("version") == EXPECTED_OLD
+    )
+    result = {
+        "status": "ROLLED_BACK" if verified else "ROLLBACK_FAILED",
+        "rollback_verified": verified,
+        "failed_stage": failed_stage,
+    }
+    if verified:
+        result["identity_witness"] = sanitized_identity_witness(rollback_result.get("identity_witness"))
+    return result
 
 
 def main() -> int:

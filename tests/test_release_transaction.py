@@ -501,6 +501,38 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         })
         self.assertNotIn("do_not_print_this", json.dumps(restored))
 
+    def test_deployment_failure_report_preserves_only_verified_rollback_evidence(self):
+        witness = {
+            "first_rejection": "homekit_accessories_hash",
+            "before_restore": ["homekit_accessories_hash", "homekit_iids"],
+        }
+        failure = ValueError("IDENTITY_DRIFT_homekit_accessories_hash")
+        verified = {"status": "ROLLBACK_VERIFIED", "version": rel.EXPECTED_OLD,
+                    "identity_witness": witness}
+        result = rel.deployment_failure_report(failure, verified)
+        self.assertEqual(result, {
+            "status": "ROLLED_BACK", "rollback_verified": True,
+            "failed_stage": "IDENTITY_DRIFT_homekit_accessories_hash",
+            "identity_witness": witness,
+        })
+        result = rel.deployment_failure_report(
+            RuntimeError("SECRETLIKEIDENTIFIER"),
+            {**verified, "version": "other"},
+        )
+        self.assertEqual(result, {
+            "status": "ROLLBACK_FAILED", "rollback_verified": False,
+            "failed_stage": "RELEASE_GATE_FAILED",
+        })
+        tampered = rel.deployment_failure_report(failure, {
+            **verified, "identity_witness": {
+                "first_rejection": "SECRETLIKEIDENTIFIER",
+                "before_restore": ["secret", "homekit_iids"],
+            },
+        })
+        self.assertEqual(tampered["identity_witness"], {
+            "first_rejection": None, "before_restore": None,
+        })
+
     def test_first_drift_write_failure_does_not_change_guard_failure(self):
         self.stage()
         self.install()
