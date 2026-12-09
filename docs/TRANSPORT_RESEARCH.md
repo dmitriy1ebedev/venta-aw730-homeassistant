@@ -126,6 +126,25 @@ simulation result.
 - The [Tuya Local device list](https://github.com/make-all/tuya-local/blob/2026.11.2/DEVICES.md) identifies AH510 but does not confirm AW730. A successful QR scan, a device listing and a usable local key are distinct checks; matching a product code does not test the transport.
 - For a live spike use an authorized integration/client and explicit account-holder participation. Record only whether the selected AW730 was listed, a key was present, and its profile was identified. Do not copy integration identities, read stored credentials or change the current device/account binding. If a separate authorized client or a supported LocalTuya handoff is unavailable, the no-manual-key workflow stays unverified.
 
+### Reproduce the decision: reuse yes, new QR transport blocked
+
+| Route | Evidence and scope |
+|---|---|
+| Reuse configured AW730 LocalTuya | On the primary HA, the [observed native and LocalTuya readbacks](FUNCTIONAL_PARITY.md) demonstrate use of the existing local link (Tuya LAN 3.4). The Venta [wizard](../custom_components/venta_homekit_native/config_flow.py) stores the selected humidifier entity, not device credentials. Inspect the creation path and the existing-source tests; no cloud region or Tuya account is needed after that link is configured. |
+| LocalTuya 2026.10.0 cloud setup | Its [official project setup instructions](https://github.com/xZetsubou/hass-localtuya/blob/2026.10.0/documentation/docs/cloud_api.md) require a cloud project, an account linked in the correct data center and project API permissions. Its [local setup instructions](https://github.com/xZetsubou/hass-localtuya/blob/2026.10.0/documentation/docs/usage/configure_add_device.md) still require the device ID and local key if not supplied via that integration's cloud setup. Neither supplies the no-project, no-manual-ID import required here. |
+| Smart Life Device Sharing | The [SDK QR methods](https://github.com/tuya/tuya-device-sharing-sdk/blob/dev/tuya_sharing/user.py#L15-L33) require an application client identity and schema for issuance, and again the client identity for redemption. [Tuya Local 2026.11.2](https://github.com/make-all/tuya-local/blob/2026.11.2/custom_components/tuya_local/cloud.py#L57-L130) uses its configured integration identity, then the endpoint returned by login; it is not a general invitation to reuse that identity. The authorized account and its region determine visibility; availability for this AW730 account, regional variant and product identifier is not yet verified. Neither an endpoint nor a returned key proves LAN protocol compatibility. |
+| SDK and comparison licenses | [Tuya SDK: MIT](https://github.com/tuya/tuya-device-sharing-sdk/blob/dev/LICENSE), [Tuya Local: MIT](https://github.com/make-all/tuya-local/blob/2026.11.2/LICENSE.md), [tuya-local-key: Apache-2.0](https://github.com/vineetchoudhary/tuya-local-key/blob/main/LICENSE). These source licenses are not authorization to use an application's cloud credentials or access a Smart Life account. |
+
+**Concrete blocker for an independent Venta QR workflow:** no authorized client
+identity for this integration is in place, and no supported handoff into the
+installed xZetsubou LocalTuya transport has been demonstrated. Trying another
+integration's identity or opening a second LAN client is not an acceptable
+test. To revisit: obtain authorization for the chosen client and an approved
+account scan; record only login success, AW730 visibility, presence of the three
+required fields (device ID, local key, product ID), and region/profile support.
+Then verify a supported transport handoff or keep the existing LocalTuya setup.
+This is a research disposition, not a positive live QR or migration result.
+
 ## По-русски
 
 Штатный LocalTuya остаётся рабочим транспортом. Публичные исходники
