@@ -248,12 +248,43 @@ class VentaFlowTests(unittest.TestCase):
         self.assertEqual(result["data"]["fan_entity"], "select.fan_speed")
         self.assertEqual(self.flow.unique_id, "humidifier.venta_fixture")
 
-    def test_no_localtuya_humidifier_aborts(self):
-        self.entities.pop("humidifier.venta_fixture")
+    def test_first_setup_offers_template_preparation_and_rechecks_afterwards(self):
+        fixture = self.entities.pop("humidifier.venta_fixture")
+        calls = []
+
+        async def run_in_executor(function, config_dir):
+            calls.append(config_dir)
+            return "installed"
+
+        self.hass.config = SimpleNamespace(config_dir="/fake/config")
+        self.hass.async_add_executor_job = run_in_executor
+        self.assertEqual(self.run_flow(self.flow.async_step_user())["step_id"],
+                         "prepare_template")
+        self.assertFalse(calls)
         self.assertEqual(
-            self.run_flow(self.flow.async_step_user())["reason"],
-            "localtuya_humidifier_missing",
+            self.run_flow(self.flow.async_step_prepare_template({}))["step_id"],
+            "template_ready",
         )
+        self.assertEqual(len(calls), 1)
+        pending = self.run_flow(self.flow.async_step_template_ready({}))
+        self.assertEqual(pending["errors"], {"base": "localtuya_device_not_ready"})
+        self.entities[fixture.entity_id] = fixture
+        self.assertEqual(self.run_flow(self.flow.async_step_template_ready({}))["step_id"],
+                         "user")
+        self.assertEqual(len(calls), 1)
+
+    def test_template_failure_is_generic_and_creates_no_entry(self):
+        self.entities.pop("humidifier.venta_fixture")
+
+        async def fail(*args):
+            raise OSError("private config path")
+
+        self.hass.config = SimpleNamespace(config_dir="/fake/config")
+        self.hass.async_add_executor_job = fail
+        result = self.run_flow(self.flow.async_step_prepare_template({}))
+        self.assertEqual(result["errors"], {"base": "template_prepare_failed"})
+        self.assertNotIn("private config path", str(result))
+        self.assertFalse(self.flow.existing_entries)
 
     def test_no_existing_homekit_bridge_aborts(self):
         self.bridges.clear()

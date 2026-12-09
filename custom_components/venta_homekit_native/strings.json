@@ -1,6 +1,14 @@
 {
   "config": {
     "step": {
+      "prepare_template": {
+        "title": "Prepare the Venta AW730 template",
+        "description": "Install LocalTuya first. Select Submit to add the bundled Venta template. The wizard does not change existing devices, mappings or keys."
+      },
+      "template_ready": {
+        "title": "The Venta template is ready",
+        "description": "Open LocalTuya, add the washer with venta_aw730.yaml, then return to this wizard. You can close this window and reopen the Venta integration after adding the device."
+      },
       "existing_yaml": {
         "title": "Set up Venta with an existing HomeKit bridge",
         "menu_options": {
@@ -10,7 +18,7 @@
       },
       "user": {
         "title": "Select existing Venta device",
-        "description": "Choose a LocalTuya humidifier and an existing HomeKit bridge. No device or pairing settings will be changed.",
+        "description": "Choose a LocalTuya humidifier. HomeKit is not required for a standard installation.",
         "data": {
           "humidifier_entity": "LocalTuya humidifier",
           "bridge_entry_id": "HomeKit bridge"
@@ -49,6 +57,8 @@
       }
     },
     "error": {
+      "template_prepare_failed": "Could not prepare the template. Check that LocalTuya is installed and there is no different template with the same name. An existing template is not overwritten.",
+      "localtuya_device_not_ready": "The LocalTuya humidifier is not available yet. Add the washer in LocalTuya and try again.",
       "yaml_migration_confirmation_required": "Confirm backup and restart steps to migrate.",
       "yaml_migration_entities_changed": "The linked entities changed. Migration was stopped.",
       "invalid_humidifier": "The selected LocalTuya humidifier is no longer available.",

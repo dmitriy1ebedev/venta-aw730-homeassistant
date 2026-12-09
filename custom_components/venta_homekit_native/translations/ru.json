@@ -1,6 +1,14 @@
 {
   "config": {
     "step": {
+      "prepare_template": {
+        "title": "Подготовить шаблон Venta AW730",
+        "description": "Сначала установите LocalTuya. Нажмите «Отправить», чтобы добавить встроенный шаблон Venta. Мастер не меняет существующие устройства, сопоставления или ключи."
+      },
+      "template_ready": {
+        "title": "Шаблон Venta готов",
+        "description": "Откройте настройки LocalTuya, добавьте мойку с шаблоном venta_aw730.yaml, затем вернитесь к этому мастеру. Можно закрыть окно и снова открыть интеграцию Venta после добавления устройства."
+      },
       "existing_yaml": {
         "title": "Настройка Venta с действующим HomeKit",
         "menu_options": {
@@ -10,7 +18,7 @@
       },
       "user": {
         "title": "Выбор существующей Venta",
-        "description": "Выберите увлажнитель LocalTuya и существующий мост HomeKit. Устройство и сопряжение не изменятся.",
+        "description": "Выберите увлажнитель LocalTuya. Для обычной установки HomeKit не нужен.",
         "data": {
           "humidifier_entity": "Увлажнитель LocalTuya",
           "bridge_entry_id": "Мост HomeKit"
@@ -49,6 +57,8 @@
       }
     },
     "error": {
+      "template_prepare_failed": "Не удалось подготовить шаблон. Проверьте, что LocalTuya установлен и в нём нет другого шаблона с тем же именем. Существующий шаблон не перезаписывается.",
+      "localtuya_device_not_ready": "Увлажнитель LocalTuya пока не появился. Добавьте мойку в LocalTuya и повторите.",
       "yaml_migration_confirmation_required": "Подтвердите резервную копию и порядок перезапуска.",
       "yaml_migration_entities_changed": "Привязанные сущности изменились. Перенос остановлен.",
       "invalid_humidifier": "Выбранный увлажнитель LocalTuya недоступен.",

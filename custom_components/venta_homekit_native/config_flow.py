@@ -6,6 +6,7 @@ or silently guesses the five related entities. The registry is re-read on submit
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -14,6 +15,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
 from . import DOMAIN
+from .install_localtuya_template import install as install_localtuya_template
 from .entity_discovery import (
     DiscoveryError,
     ROLES,
@@ -125,6 +127,8 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_legacy_bridge(user_input)
         humidifiers, offered = self._native_candidates()
         if not humidifiers:
+            if user_input is None:
+                return await self.async_step_prepare_template()
             return self.async_abort(reason="localtuya_humidifier_missing")
         errors = {}
         if user_input is not None:
@@ -155,6 +159,39 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required("humidifier_entity"): vol.In(humidifiers),
             }),
             errors=errors,
+        )
+
+    async def async_step_prepare_template(self, user_input=None):
+        """Offer first-install preparation without requiring a terminal."""
+        if self._already_installed() or self.hass.data.get(DOMAIN, {}).get("legacy_yaml"):
+            return await self.async_step_user()
+        if self._native_candidates()[0]:
+            return await self.async_step_user()
+
+        errors = {}
+        if user_input is not None:
+            try:
+                # The manual installer defaults to replace=False: an existing
+                # custom template and the LocalTuya entry are never changed.
+                await self.hass.async_add_executor_job(
+                    install_localtuya_template, Path(self.hass.config.config_dir)
+                )
+            except (OSError, RuntimeError):
+                errors["base"] = "template_prepare_failed"
+            else:
+                return await self.async_step_template_ready()
+        return self.async_show_form(
+            step_id="prepare_template", data_schema=vol.Schema({}), errors=errors,
+        )
+
+    async def async_step_template_ready(self, user_input=None):
+        """Continue when the user has added the device in LocalTuya."""
+        if (self._already_installed() or self.hass.data.get(DOMAIN, {}).get("legacy_yaml")
+                or self._native_candidates()[0]):
+            return await self.async_step_user()
+        errors = {"base": "localtuya_device_not_ready"} if user_input is not None else {}
+        return self.async_show_form(
+            step_id="template_ready", data_schema=vol.Schema({}), errors=errors,
         )
 
     async def async_step_existing_yaml(self, user_input=None):
