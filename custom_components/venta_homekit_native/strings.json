@@ -18,8 +18,9 @@
       },
       "user": {
         "title": "Select existing Venta device",
-        "description": "Choose a LocalTuya humidifier. HomeKit is not required for a standard installation.",
+        "description": "Select an existing Venta in LocalTuya. To set up a new washer, select Add a new Venta and continue without choosing another humidifier.",
         "data": {
+          "add_new_device": "Add a new Venta",
           "humidifier_entity": "LocalTuya humidifier",
           "bridge_entry_id": "HomeKit bridge"
         }

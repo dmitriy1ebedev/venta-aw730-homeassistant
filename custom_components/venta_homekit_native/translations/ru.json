@@ -18,8 +18,9 @@
       },
       "user": {
         "title": "Выбор существующей Venta",
-        "description": "Выберите увлажнитель LocalTuya. Для обычной установки HomeKit не нужен.",
+        "description": "Выберите существующую мойку Venta в LocalTuya. Для новой мойки отметьте «Добавить новую Venta» и продолжите без выбора другого увлажнителя.",
         "data": {
+          "add_new_device": "Добавить новую Venta",
           "humidifier_entity": "Увлажнитель LocalTuya",
           "bridge_entry_id": "Мост HomeKit"
         }

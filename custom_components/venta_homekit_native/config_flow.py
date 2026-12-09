@@ -35,6 +35,7 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._bridge_id: str | None = None
         self._migration_snapshot: tuple[str, ...] | None = None
         self._native_sources: dict[str, tuple[str, str, str]] | None = None
+        self._existing_before_new_setup: frozenset[str] | None = None
 
     def _choices(self) -> tuple[dict[str, str], dict[str, str]]:
         registry = er.async_get(self.hass)
@@ -82,6 +83,14 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 identities[key] = binding
         return self._humidifier_labels({key: entries[key] for key in identities}), identities
 
+    def _setup_candidates(self):
+        labels, identities = self._native_candidates()
+        if self._existing_before_new_setup is None:
+            return labels, identities
+        added = {key: value for key, value in identities.items()
+                 if key not in self._existing_before_new_setup}
+        return {key: labels[key] for key in added}, added
+
     def _bridge(self) -> Any | None:
         """Look up by stable ID on every request; titles are not unique."""
         return next(
@@ -125,8 +134,15 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Explicit legacy requests retain their original validation.
         if user_input is not None and "bridge_entry_id" in user_input:
             return await self.async_step_legacy_bridge(user_input)
-        humidifiers, offered = self._native_candidates()
+        if (user_input is not None and user_input.get("add_new_device") is True
+                and self._existing_before_new_setup is None):
+            self._existing_before_new_setup = frozenset(self._native_candidates()[1])
+            return await self.async_step_prepare_template()
+
+        humidifiers, offered = self._setup_candidates()
         if not humidifiers:
+            if self._existing_before_new_setup is not None:
+                return await self.async_step_template_ready(user_input)
             if user_input is None:
                 return await self.async_step_prepare_template()
             return self.async_abort(reason="localtuya_humidifier_missing")
@@ -142,30 +158,31 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 # HA's unique-id check may await; do not save an identity
                 # that changed while the wizard was resolving duplicates.
-                _, current = self._native_candidates()
+                _, current = self._setup_candidates()
                 if current.get(humidifier) == offered[humidifier]:
                     return self.async_create_entry(
                         title="Venta AW730",
                         data={"humidifier_entity": humidifier, "native_only": True},
                     )
-                humidifiers, offered = self._native_candidates()
+                humidifiers, offered = self._setup_candidates()
                 if not humidifiers:
                     return self.async_abort(reason="localtuya_humidifier_missing")
                 errors["humidifier_entity"] = "source_changed_review"
         self._native_sources = offered
-        return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema({
-                vol.Required("humidifier_entity"): vol.In(humidifiers),
-            }),
-            errors=errors,
-        )
+        if self._existing_before_new_setup is None:
+            fields = {
+                vol.Optional("humidifier_entity"): vol.In(humidifiers),
+                vol.Optional("add_new_device", default=False): bool,
+            }
+        else:
+            fields = {vol.Required("humidifier_entity"): vol.In(humidifiers)}
+        return self.async_show_form(step_id="user", data_schema=vol.Schema(fields), errors=errors)
 
     async def async_step_prepare_template(self, user_input=None):
         """Offer first-install preparation without requiring a terminal."""
         if self._already_installed() or self.hass.data.get(DOMAIN, {}).get("legacy_yaml"):
             return await self.async_step_user()
-        if self._native_candidates()[0]:
+        if self._setup_candidates()[0]:
             return await self.async_step_user()
 
         errors = {}
@@ -187,7 +204,7 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_template_ready(self, user_input=None):
         """Continue when the user has added the device in LocalTuya."""
         if (self._already_installed() or self.hass.data.get(DOMAIN, {}).get("legacy_yaml")
-                or self._native_candidates()[0]):
+                or self._setup_candidates()[0]):
             return await self.async_step_user()
         errors = {"base": "localtuya_device_not_ready"} if user_input is not None else {}
         return self.async_show_form(

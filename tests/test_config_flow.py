@@ -274,6 +274,32 @@ class VentaFlowTests(unittest.TestCase):
                          "user")
         self.assertEqual(len(calls), 1)
 
+    def test_first_setup_can_prepare_new_washer_when_another_humidifier_exists(self):
+        async def run_in_executor(function, config_dir):
+            return "installed"
+
+        self.hass.config = SimpleNamespace(config_dir="/fake/config")
+        self.hass.async_add_executor_job = run_in_executor
+        form = self.run_flow(self.flow.async_step_user())
+        self.assertIn("add_new_device", form["schema"])
+        self.assertEqual(self.run_flow(self.flow.async_step_user(
+            {"add_new_device": True}))["step_id"], "prepare_template")
+        self.assertEqual(self.run_flow(self.flow.async_step_prepare_template({}))["step_id"],
+                         "template_ready")
+        result = self.run_flow(self.flow.async_step_template_ready({}))
+        self.assertEqual(result["errors"], {"base": "localtuya_device_not_ready"})
+        self.entities["humidifier.new_washer"] = entity(
+            "humidifier.new_washer", device="new-washer",
+        )
+        result = self.run_flow(self.flow.async_step_template_ready({}))
+        self.assertEqual(list(result["schema"]["humidifier_entity"]), ["humidifier.new_washer"])
+        rejected = self.run_flow(self.flow.async_step_user(
+            {"humidifier_entity": "humidifier.venta_fixture"}))
+        self.assertEqual(rejected["errors"], {"humidifier_entity": "invalid_humidifier"})
+        accepted = self.run_flow(self.flow.async_step_user(
+            {"humidifier_entity": "humidifier.new_washer"}))
+        self.assertEqual(accepted["data"]["humidifier_entity"], "humidifier.new_washer")
+
     def test_first_setup_uses_real_template_installer_without_touching_custom_files(self):
         self.entities.pop("humidifier.venta_fixture")
 
