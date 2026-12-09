@@ -119,6 +119,13 @@ simulation result.
 - [Existing project compatibility](compatibility.md)
 - [Offline Go simulation](../extras/transport-poc/README.md)
 
+
+## Smart Life QR: proof limits for AW730 (V140-07/09)
+
+- The [Tuya Sharing SDK device model](https://github.com/tuya/tuya-device-sharing-sdk/blob/dev/tuya_sharing/device.py#L792-L807) exposes a local key field. [Tuya Local 2026.11.2](https://github.com/make-all/tuya-local/blob/2026.11.2/custom_components/tuya_local/cloud.py#L988-L1040) actually takes that field from authorized Smart Life devices. This is separate from the [LocalTuya setup](https://github.com/xZetsubou/hass-localtuya/blob/2026.10.0/documentation/docs/usage/configure_add_device.md) used by Venta. No supported no-input credential handoff to LocalTuya has been verified.
+- The [Tuya Local device list](https://github.com/make-all/tuya-local/blob/2026.11.2/DEVICES.md) identifies AH510 but does not confirm AW730. A successful QR scan, a device listing and a usable local key are distinct checks; matching a product code does not test the transport.
+- For a live spike use an authorized integration/client and explicit account-holder participation. Record only whether the selected AW730 was listed, a key was present, and its profile was identified. Do not copy integration identities, read stored credentials or change the current device/account binding. If a separate authorized client or a supported LocalTuya handoff is unavailable, the no-manual-key workflow stays unverified.
+
 ## По-русски
 
 Штатный LocalTuya остаётся рабочим транспортом. Публичные исходники

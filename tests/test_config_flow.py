@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -272,6 +273,42 @@ class VentaFlowTests(unittest.TestCase):
         self.assertEqual(self.run_flow(self.flow.async_step_template_ready({}))["step_id"],
                          "user")
         self.assertEqual(len(calls), 1)
+
+    def test_first_setup_uses_real_template_installer_without_touching_custom_files(self):
+        self.entities.pop("humidifier.venta_fixture")
+
+        async def run_in_executor(function, config_dir):
+            return await asyncio.to_thread(function, config_dir)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            config_dir = Path(temporary)
+            self.hass.config = SimpleNamespace(config_dir=temporary)
+            self.hass.async_add_executor_job = run_in_executor
+            destination = (config_dir / "custom_components" / "localtuya"
+                           / "templates" / "venta_aw730.yaml")
+            unavailable = self.run_flow(self.flow.async_step_prepare_template({}))
+            self.assertEqual(unavailable["errors"], {"base": "template_prepare_failed"})
+            self.assertFalse(destination.exists())
+
+            destination.parent.mkdir(parents=True)
+            self.assertEqual(self.run_flow(self.flow.async_step_user())["step_id"],
+                             "prepare_template")
+            self.assertFalse(destination.exists())
+            self.assertEqual(
+                self.run_flow(self.flow.async_step_prepare_template({}))["step_id"],
+                "template_ready",
+            )
+            self.assertEqual(destination.read_bytes(),
+                             (INTEGRATION / "templates" / "venta_aw730.yaml").read_bytes())
+            self.assertFalse((config_dir / ".storage").exists())
+
+            custom = b"# User's template stays unchanged\\n"
+            destination.write_bytes(custom)
+            blocked = self.run_flow(self.flow.async_step_prepare_template({}))
+            self.assertEqual(blocked["errors"], {"base": "template_prepare_failed"})
+            self.assertEqual(destination.read_bytes(), custom)
+            self.assertFalse(self.hass.data)
+            self.assertFalse(self.flow.existing_entries)
 
     def test_template_failure_is_generic_and_creates_no_entry(self):
         self.entities.pop("humidifier.venta_fixture")
