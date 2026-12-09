@@ -54,6 +54,34 @@ all operations are inert until the installation and restart gates.
 The disposable smoke tests use synthetic LocalTuya registries and never
 send physical commands.
 
+## Keep the existing Apple Home and Alice devices
+
+Changing which entity is exported is a separate operation from making Venta
+native in Home Assistant. On an existing installation, keep the working exports
+in place until both the new export and its rollback can be verified.
+
+| Platform | Compare before and after | What is not proof |
+|---|---|---|
+| Apple Home | Same bridge and pairing, same accessory AID and service/characteristic IIDs, one washer, existing scenes still work. In [HA 2026.11.1](https://github.com/home-assistant/core/blob/2026.11.1/homeassistant/components/homekit/aidmanager.py#L128-L160) the allocation prefers a platform/domain/unique-ID key; matching display names is not sufficient when switching platforms. | The same HA entity name, a healthy bridge, or a matching device count. |
+| Alice | Same skill, same provider `external_id` and same Yandex device `id`; verify one washer, existing room, aliases and routines. [Yandex's device details](https://yandex.ru/dev/dialogs/smart-home/doc/ru/concepts/platform-device-info) exposes the IDs separately. [Current Yaha source](https://github.com/dext0r/yandex_smart_home/blob/dev/custom_components/yandex_smart_home/handlers.py#L80-L95) routes the provider ID to HA state as an entity ID; confirm the installed version before relying on this behavior. | Identical friendly names or removing the old entry only from the HA export filter. [Yandex discovery](https://yandex.ru/dev/dialogs/smart-home/doc/ru/reference/get-devices) documents that devices omitted by the provider may be retained in the app. |
+
+Record comparison results, not actual IDs, household names, pairing files or
+tokens. If any cloud or Apple-side result is unavailable, mark that side
+unverified. A local backup can restore HA configuration, but does not prove a
+deleted controller-side device or its routines can be restored. So do not
+delete or rename an existing accessory or add a parallel export as a test.
+For first-time setup with no legacy export, use the existing bridges and
+export only the native washer.
+
+**По-русски:** миграция в HA не требует менять рабочие экспорты.
+В Apple Дом проверяем прежний мост, AID/IID и сценарии; в Алисе — прежний
+навык, внешний ID провайдера и ID устройства Яндекса, комнату и сценарии.
+Исключение из фильтра HA само по себе не доказывает исчезновение старой карточки
+в Алисе. Не удаляем старую карточку, не добавляем дубль для проверки.
+Если нет возможности подтвердить сохранение идентичности и откат, оставляем
+действующие экспорты. При первой установке без старого экспорта публикуем только
+нативную мойку через существующие интеграции.
+
 ## Acceptance scope
 
 The ROADMAP records the V120-03 isolated migration and rollback gates as accepted on 2026-11-23. [Release evidence](RELEASE_1_2_0.md) distinguishes the published 1.2.0 and the operational canary from a live UI cutover, which has not been performed. Green isolated CI does not authorize a production migration.
