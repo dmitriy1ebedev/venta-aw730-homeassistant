@@ -64,10 +64,14 @@ class VentaLight(LightEntity):
 
     @property
     def available(self):
+        if find_bindings(self.hass, self._entry) != (self.power, self.level):
+            return False
+        root = self.hass.states.get(self._entry.data["humidifier_entity"])
         power = self.hass.states.get(self.power)
         level = self.hass.states.get(self.level)
         options = level.attributes.get("options") if level is not None else None
-        return (power is not None and power.state in ("on", "off")
+        return (root is not None and root.state in ("on", "off")
+                and power is not None and power.state in ("on", "off")
                 and isinstance(options, (list, tuple)) and len(options) == len(LEVELS)
                 and all(option in options for option in LEVELS) and level.state in LEVELS)
 
@@ -85,14 +89,15 @@ class VentaLight(LightEntity):
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         self.async_on_remove(async_track_state_change_event(
-            self.hass, [self.power, self.level], self._changed))
+            self.hass, [self._entry.data["humidifier_entity"], self.power, self.level],
+            self._changed))
 
     async def _changed(self, event):
         self.async_write_ha_state()
 
     def _check_transport(self):
         # Revalidate on every command, including after registry changes.
-        if find_bindings(self.hass, self._entry) != (self.power, self.level) or not self.available:
+        if not self.available:
             raise HomeAssistantError("Venta LED transport unavailable or not bound")
 
     async def _send(self, domain, service, entity_id, **data):

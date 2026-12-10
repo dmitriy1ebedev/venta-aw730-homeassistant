@@ -39,7 +39,8 @@ class NativeLightTests(unittest.IsolatedAsyncioTestCase):
         self.entry = ns(entry_id="entry", data={"humidifier_entity":"humidifier.venta"})
         self.legacy = {"humidifier_entity":"humidifier.venta", "led_entity":"switch.led",
                        "brightness_entity":"select.brightness", "fan_entity":"select.fan"}
-        self.states = {"switch.led":ns(state="off"),
+        self.states = {"humidifier.venta":ns(state="off"),
+                       "switch.led":ns(state="off"),
                        "select.brightness":ns(state="8", attributes={"options": list(module.LEVELS)})}
         self.call = AsyncMock()
         self.hass = ns(data={"venta":{"legacy_yaml":self.legacy}}, states=self.states,
@@ -93,6 +94,18 @@ class NativeLightTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await light.async_turn_on()
         self.call.assert_not_awaited()
+
+    async def test_root_disconnect_blocks_led_even_with_cached_ready_helpers(self):
+        light = await self.entity()
+        self.states["humidifier.venta"] = types.SimpleNamespace(state="unavailable")
+        self.assertFalse(light.available)
+        with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
+            await light.async_turn_off()
+        self.call.assert_not_awaited()
+        self.states["humidifier.venta"].state = "off"
+        self.assertTrue(light.available)
+        await light.async_turn_off()
+        self.call.assert_awaited_once()
 
     async def test_ambiguous_dp_or_conflicting_legacy_never_registers_light(self):
         self.rows["switch"].append(types.SimpleNamespace(
