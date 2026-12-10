@@ -1,11 +1,18 @@
 # AW730 functional parity / Функциональный паритет AW730
 
 P06.3 acceptance record. Runtime: primary Home Assistant, Venta 1.3.7
-(component from `b69d80a`). The 9 December 2026 HA inventory contained 19
-native records on seven platforms; a registry record alone does not establish
-device behavior. “Live” below means observed in primary HA. Native and
-LocalTuya readbacks share one transport, so they are not independent physical
-measurements. DP numbers are from the bundled template, not a discovery result.
+(component from `b69d80a`). The 10 December 2026 read-only registry snapshot
+still contained 19 native records on seven platforms and 18 LocalTuya source
+records, all native records on one device; the three reset buttons stayed
+disabled by default; no native entity was exported to HomeKit or Yandex.
+The 9 December 2026 HA inventory contained the same 19 native records. A
+registry record alone does not establish device behavior. “Live” below means
+observed in primary HA. Native and LocalTuya readbacks share one transport, so
+they are not independent physical measurements. DP numbers are from the
+bundled template, not a discovery result. `scripts/check_functional_parity.py`
+re-validates a sanitized snapshot and fails closed; it does not fetch or
+authenticate evidence, and a snapshot is not independently certified device
+behavior.
 
 | Function / Функция | Template DP | Evidence / Проверка |
 | --- | --- | --- |
@@ -19,8 +26,9 @@ measurements. DP numbers are from the bundled template, not a discovery result.
 | Hybrid and RH correction / Гибрид и поправка RH | 112, 116 | Hybrid was on and not changed. On powered 1.3.7 the native RH offset setter produced +10→+9→+10 on both sources. While off the +9 write was not confirmed and both stayed at +10. |
 | PM2.5 and water level / PM2.5 и вода | 32, 102 | Native and source reported matching values in primary HA; no physical calibration or low-water simulation. |
 | Filter, cleaning and service counters / Счётчики | 101, 109, 111 | Native and source values were present and matched in primary HA. |
-| Filter, cleaning and service resets / Сбросы | 28, 104, 108 | Existing registry records are not proof that reset works. No reset was sent. The bundled mapping itself warns that reset was not confirmed. |
-| Apple Home and Alice / Apple Home и Алиса | — | Existing exports still use the legacy humidifier; Alice also lists legacy LED shortcuts. No migration or external-command acceptance in P06.3. |
+| Filter, cleaning and service resets / Сбросы | 28, 104, 108 | Existing registry records are not proof that reset works. No reset was sent. All three native reset buttons are disabled by default and only reachable by a manual `button.press`; there is no automatic reset path. The bundled mapping itself warns that reset was not confirmed. |
+| Legacy template functions (9) / Девять шаблонных функций | — | The existing `light.venta_led` and eight `switch.venta_led_*` template entities remain unchanged and keep their Yandex export. Native light, colour and brightness select cover the same functions without duplicating or migrating those template records. They were not tested individually in P06.3. |
+| Apple Home and Alice / Apple Home и Алиса | — | Existing exports still use the legacy humidifier; Alice also lists legacy LED shortcuts. No native entity is exported. No migration or external-command acceptance in P06.3. |
 
 ## Next checks / Что проверять дальше
 

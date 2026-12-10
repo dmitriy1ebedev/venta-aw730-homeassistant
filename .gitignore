@@ -23,6 +23,9 @@ build/
 dist/
 *.egg-info/
 
+# Local private evidence (outside Git)
+private/
+
 # Editors, OS and temporary archives
 .idea/
 .vscode/
