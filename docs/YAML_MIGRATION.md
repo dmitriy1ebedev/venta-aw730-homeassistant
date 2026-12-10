@@ -54,6 +54,30 @@ all operations are inert until the installation and restart gates.
 The disposable smoke tests use synthetic LocalTuya registries and never
 send physical commands.
 
+## Dry-run and rollback rehearsal (10 December 2026)
+
+The dry-run is synthetic and read-only; no live migration, export change or HA
+restart was performed. On the live registry the native integration still had
+19 records on seven platforms while 18 LocalTuya source records remained; no
+native entity appeared in the HomeKit or Yandex exports and the legacy
+humidifier stayed in both. The migration flow was exercised only against
+synthetic LocalTuya entities and bridges:
+
+- the two confirmations are mandatory, automatic `SOURCE_IMPORT` aborts, and
+  an existing entry blocks a repeated migration;
+- a successful migration preserves all seven YAML values, the exact existing
+  bridge entry ID and the source humidifier unique ID;
+- changed bridge, missing bridge, changed device ownership and an unclassified
+  sensor fail closed before an entry is created;
+- snapshot capture → cutover → restore restores the exact original bytes,
+  leaves unrelated files and `.storage` untouched, and refuses a second
+  capture, a corrupt snapshot, a changed cutover file or a nested snapshot;
+- the export guard rejects broad filters, native entities and Venta domains.
+
+These are regression tests, not proof of a live Apple Home or Alice identity
+retention. Until that comparison exists, the working export remains unchanged
+and rollback is the documented restoration of the original YAML block.
+
 ## Keep the existing Apple Home and Alice devices
 
 Changing which entity is exported is a separate operation from making Venta
