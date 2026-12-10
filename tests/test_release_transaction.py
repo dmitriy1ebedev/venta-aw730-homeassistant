@@ -145,11 +145,16 @@ class VentaReleaseTransactionTests(unittest.TestCase):
     def test_136_pins_baseline_and_preserves_cold_rollback_layout(self):
         self._assert_out_of_scan_patch_roundtrip("1.3.6")
 
-    def test_139_rejects_homekit_drift_and_verifies_137_rollback(self):
-        old, new, baseline_init = rel.RELEASE_PROFILES["patch-1.3.9"]
-        self.assertEqual((old, new), ("1.3.7", "1.3.9"))
+    def test_patch_profiles_reject_homekit_drift_and_verify_137_rollback(self):
+        for profile in ("patch-1.3.9", "patch-1.3.10"):
+            with self.subTest(profile=profile):
+                self._assert_homekit_drift_rollback(profile)
+
+    def _assert_homekit_drift_rollback(self, profile):
+        old, new, baseline_init = rel.RELEASE_PROFILES[profile]
+        self.assertEqual(old, "1.3.7")
         self.assertEqual(baseline_init, rel.RELEASE_PROFILES["patch-1.3.8"][2])
-        self.assertEqual(rel.EXPECTED_OLD_TREES["patch-1.3.9"],
+        self.assertEqual(rel.EXPECTED_OLD_TREES[profile],
                          rel.EXPECTED_OLD_TREES["patch-1.3.8"])
         for directory, version in (
             (self.component, old), (self.source / "custom_components" / rel.DOMAIN, new),

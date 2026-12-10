@@ -1,6 +1,6 @@
 # Venta AW730 — privacy-safe diagnostics
 
-In 1.3.9, the Venta config entry's **Download diagnostics** action includes
+In 1.3.10, the Venta config entry's **Download diagnostics** action includes
 `homekit_layout_change`: `unchanged`, `aid_order_only`, `layout_changed`, or
 `unverified`. This compares in-memory snapshots from the same Home Assistant
 process; it is not a comparison across restarts. The integration payload does
@@ -43,7 +43,7 @@ or reporting AIDs or IIDs. It does not relax installation or rollback checks.
 ```json
 {
   "schema": 1,
-  "integration_version": "1.3.9",
+  "integration_version": "1.3.10",
   "home_assistant_version": "2026.11.1",
   "localtuya_version": "2026.10.0",
   "configuration": "complete",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.10 (2026-12-10)
+
+- Retry the patch release from a new version after the 1.3.9 candidate was rolled back on HomeKit accessory identity.
+- Resolve the exact fresh native backup for the patch release and pin its audit profile instead of failing on the historical legacy profile.
+- Align the disposable-HA ConfigFlow smoke with the current first-setup form and the repair flow's read-only state check.
+
 ## 1.3.9 (2026-12-09)
 
 - Add a privacy-safe HomeKit layout category to the Home Assistant diagnostics download.
