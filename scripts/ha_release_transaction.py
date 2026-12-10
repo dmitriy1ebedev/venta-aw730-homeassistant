@@ -39,6 +39,7 @@ EXPECTED_OLD_TREES = {
     "patch-1.3.8": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
     "patch-1.3.9": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
     "patch-1.3.10": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
+    "patch-1.3.11": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
 }
 EXPECTED_OLD_TREE_SHA256: str | None = None
 EXPECTED_BACKUP_ID: str | None = None
@@ -87,8 +88,12 @@ RELEASE_PROFILES = {
         "1.3.7", "1.3.10",
         "2a5297c88ac9bfb0c0d13181ec4742d30e3143d66a336c352b15b86b865d9c39",
     ),
+    "patch-1.3.11": (
+        "1.3.7", "1.3.11",
+        "2a5297c88ac9bfb0c0d13181ec4742d30e3143d66a336c352b15b86b865d9c39",
+    ),
 }
-PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10"})
+PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11"})
 
 
 def validate_live_code(component: Path, expected: str | None) -> None:
@@ -461,7 +466,10 @@ def install(root: Path, ledger: Path) -> dict:
                 raise ValueError(f"{prefix}{category}_changed_since_stage") from None
             if rel == ".storage/core.config_entries":
                 check_homekit_yaml_boot_baseline(live)
-            if not protected_identity_matches(expected, live, rel):
+            if not protected_identity_matches(
+                expected, live, rel,
+                topology_stable=homekit_topology_stable(p["guard"], root, rel),
+            ):
                 category = protected_identity_problem(expected, live, rel)
                 prefix = "" if category.startswith("protected_") else "protected_"
                 raise ValueError(f"{prefix}{category}_changed_since_stage")
@@ -479,13 +487,57 @@ PROTECTED_ENTRY_DOMAINS = frozenset({
 })
 
 
-def protected_identity_matches(before: bytes, after: bytes, rel: str) -> bool:
+def homekit_topology_stable(expected_root: Path, live_root: Path, rel: str) -> bool:
+    """True when the bridge keeps its exact AID/IID identity for this file.
+
+    HomeKit's `accessories_hash` is an order-sensitive fingerprint that it
+    recomputes on boot and advertises through `config_version`. A plain
+    restart of unchanged code reproduces a new hash on this installation, so
+    the hash alone cannot separate a candidate regression from boot churn.
+    The AID and IID maps are the stable identity: adding, removing or
+    re-identifying an accessory changes them, and then drift stays fatal.
+    """
+    if not (rel.startswith(".storage/homekit.") and rel.endswith(".state")):
+        return False
+    base = rel[: -len(".state")]
+    for suffix in (".aids", ".iids"):
+        try:
+            expected = expected_root / (base + suffix)
+            live = live_root / (base + suffix)
+            if sha(safe_regular(expected)) != sha(safe_regular(live)):
+                return False
+        except (OSError, ValueError):
+            return False
+    return True
+
+
+def homekit_hash_churn(before: bytes, after: bytes, rel: str) -> bool:
+    """Report an order-only hash change without exposing hash values."""
+    if not (rel.startswith(".storage/homekit.") and rel.endswith(".state")):
+        return False
+    try:
+        old, new = json.loads(before), json.loads(after)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return False
+    ignored = {"config_version", "accessories_hash"}
+    return (old.get("accessories_hash") != new.get("accessories_hash")
+            and {k: v for k, v in old.items() if k not in ignored}
+            == {k: v for k, v in new.items() if k not in ignored})
+
+
+def protected_identity_matches(
+    before: bytes, after: bytes, rel: str, *, topology_stable: bool = False,
+) -> bool:
     """Preserve pairing and device bindings, not unrelated HA runtime writes.
 
     HomeKit may increment its configuration revision after boot while keeping
-    its keys, paired clients, accessory hash, AIDs and IIDs identical. HA also
-    writes other integrations' config-entry metadata asynchronously. Neither
-    normal change may induce an unnecessary appliance/service rollback.
+    its keys, paired clients, AIDs and IIDs identical. With unchanged AID/IID
+    maps it may also recompute an order-sensitive accessories hash; that is
+    layout churn, not a pairing change. HA also writes other integrations'
+    config-entry metadata asynchronously. None of these may induce an
+    unnecessary appliance/service rollback.
     """
     if before == after:
         return True
@@ -497,8 +549,11 @@ def protected_identity_matches(before: bytes, after: bytes, rel: str) -> bool:
             a, b = old.get("config_version"), new.get("config_version")
             if (type(a) is not int or type(b) is not int or b < a):
                 return False
-            old = {k: v for k, v in old.items() if k != "config_version"}
-            new = {k: v for k, v in new.items() if k != "config_version"}
+            ignored = {"config_version"}
+            if topology_stable:
+                ignored.add("accessories_hash")
+            old = {k: v for k, v in old.items() if k not in ignored}
+            new = {k: v for k, v in new.items() if k not in ignored}
             return old == new
         except (TypeError, ValueError):
             return False
@@ -609,6 +664,8 @@ def verify(root: Path, ledger: Path, *, check_health: bool = True) -> dict:
     if meta["status"] not in ("INSTALLED_NEEDS_RESTART", "VERIFIED"):
         raise ValueError("candidate_not_installed")
 
+    order_churn: set[str] = set()
+
     def check_identity() -> None:
         if manifest_version(p["live"] / "manifest.json") != NEW:
             raise ValueError("candidate_not_installed")
@@ -625,10 +682,15 @@ def verify(root: Path, ledger: Path, *, check_health: bool = True) -> dict:
                 category = protected_identity_problem(original, None, rel)
                 record_first_identity_drift(p["base"], category)
                 raise ValueError(f"IDENTITY_DRIFT_{category}") from None
-            if not protected_identity_matches(original, current, rel):
+            if not protected_identity_matches(
+                original, current, rel,
+                topology_stable=homekit_topology_stable(p["guard"], root, rel),
+            ):
                 category = protected_identity_problem(original, current, rel)
                 record_first_identity_drift(p["base"], category)
                 raise ValueError(f"IDENTITY_DRIFT_{category}")
+            if homekit_hash_churn(original, current, rel):
+                order_churn.add(rel)
 
     check_identity()  # Fail closed even if HA is not healthy yet.
     if check_health and not healthy():
@@ -646,6 +708,10 @@ def verify(root: Path, ledger: Path, *, check_health: bool = True) -> dict:
                 break
 
     meta["status"] = "VERIFIED"
+    if order_churn:
+        # Non-secret evidence: the bridge kept its AID/IID identity while
+        # HomeKit recomputed the order-sensitive accessories hash.
+        meta["layout_churn_observed"] = True
     save_receipt(p["meta"], meta)
     return {"status": "PRODUCTION_VERIFY_PASS", "version": NEW, "identity_stable": True}
 
@@ -728,7 +794,10 @@ def rollback(root: Path, ledger: Path, *, restore_storage: bool = True) -> dict:
                     current = safe_regular(dest) if dest.is_file() and not dest.is_symlink() else None
                 except (OSError, ValueError):
                     current = None
-            unchanged = current is not None and protected_identity_matches(blob, current, rel)
+            unchanged = current is not None and protected_identity_matches(
+                blob, current, rel,
+                topology_stable=homekit_topology_stable(p["guard"], root, rel),
+            )
             if not unchanged and rel != f"custom_components/{DOMAIN}/manifest.json":
                 repaired_categories.add(protected_identity_problem(blob, current, rel))
             if unchanged and preserve_if_unchanged:
@@ -773,7 +842,10 @@ def verify_rollback(root: Path, ledger: Path, *, check_health: bool = True) -> d
         original = safe_regular(p["guard"] / rel)
         if sha(original) != checksum:
             raise ValueError("private_rollback_snapshot_corrupt")
-        if not protected_identity_matches(original, safe_regular(root / rel), rel):
+        if not protected_identity_matches(
+            original, safe_regular(root / rel), rel,
+            topology_stable=homekit_topology_stable(p["guard"], root, rel),
+        ):
             raise ValueError("rollback_snapshot_not_restored")
     if check_health and not healthy():
         raise RuntimeError("ROLLBACK_HEALTH_PENDING")

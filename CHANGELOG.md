@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.11 (2026-12-10)
+
+- Stop treating HomeKit's order-sensitive accessory hash as pairing identity:
+  when the AID/IID maps are unchanged, a hash recomputed on boot is recorded
+  as layout churn instead of failing the release. A plain restart of
+  unchanged code reproduces it, so the old guard blocked every release.
+- Retry the patch release from a new version after the 1.3.10 candidate was
+  rolled back by that guard.
+
 ## 1.3.10 (2026-12-10)
 
 - Retry the patch release from a new version after the 1.3.9 candidate was rolled back on HomeKit accessory identity.

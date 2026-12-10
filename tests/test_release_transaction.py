@@ -146,7 +146,7 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self._assert_out_of_scan_patch_roundtrip("1.3.6")
 
     def test_patch_profiles_reject_homekit_drift_and_verify_137_rollback(self):
-        for profile in ("patch-1.3.9", "patch-1.3.10"):
+        for profile in ("patch-1.3.9", "patch-1.3.10", "patch-1.3.11"):
             with self.subTest(profile=profile):
                 self._assert_homekit_drift_rollback(profile)
 
@@ -175,9 +175,10 @@ class VentaReleaseTransactionTests(unittest.TestCase):
             state = self.root / f".storage/homekit.{self.BRIDGE}.state"
             original_state = state.read_bytes()
             info = json.loads(original_state)
-            info.update(accessories_hash="different", config_version=2)
+            info.update(private_key="different", config_version=2)
             state.write_text(json.dumps(info))
-            with self.assertRaisesRegex(ValueError, "IDENTITY_DRIFT_homekit_accessories_hash"):
+            with self.assertRaisesRegex(ValueError,
+                                        "IDENTITY_DRIFT_homekit_pairing_or_settings"):
                 rel.verify(self.root, self.ledger, check_health=False)
             with patch.object(rel.subprocess, "run", side_effect=[
                 SimpleNamespace(returncode=0, stdout="true"),
@@ -380,16 +381,16 @@ class VentaReleaseTransactionTests(unittest.TestCase):
                 self.install()
         self.assertEqual(rel.manifest_version(self.component / "manifest.json"), rel.EXPECTED_OLD)
 
-    def test_patch_rejects_homekit_hash_drift_before_swap_without_restoring_it(self):
+    def test_patch_rejects_pairing_drift_before_swap_without_restoring_it(self):
         name = f".storage/homekit.{self.BRIDGE}.state"
         path = self.root / name
         with patch.object(rel, "PATCH_TRANSFER_VERSIONS", {rel.NEW}):
             self.stage()
             updated = json.loads(self.files[name])
-            updated["accessories_hash"] = "new-live-graph"
+            updated["private_key"] = "changed_pairing_material"
             path.write_text(json.dumps(updated))
             with self.assertRaisesRegex(
-                ValueError, "protected_homekit_accessories_hash_changed_since_stage"
+                ValueError, "protected_homekit_pairing_or_settings_changed_since_stage"
             ):
                 self.install()
             with patch.object(rel.subprocess, "run") as docker:
@@ -398,6 +399,17 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self.assertEqual(json.loads(path.read_bytes()), updated)
         self.assertEqual(rel.manifest_version(self.component / "manifest.json"),
                          rel.EXPECTED_OLD)
+
+    def test_patch_tolerates_order_only_hash_churn_before_swap(self):
+        name = f".storage/homekit.{self.BRIDGE}.state"
+        path = self.root / name
+        with patch.object(rel, "PATCH_TRANSFER_VERSIONS", {rel.NEW}):
+            self.stage()
+            updated = json.loads(self.files[name])
+            updated["accessories_hash"] = "new_boot_order"
+            updated["config_version"] += 1
+            path.write_text(json.dumps(updated))
+            self.assertEqual(self.install()["stage"], "INSTALLED_NEEDS_RESTART")
 
     def test_patch_allows_homekit_revision_only_before_swap(self):
         path = self.root / f".storage/homekit.{self.BRIDGE}.state"
@@ -431,7 +443,7 @@ class VentaReleaseTransactionTests(unittest.TestCase):
             self.assertEqual(rel.verify(self.root, self.ledger, check_health=False)["status"],
                              "PRODUCTION_VERIFY_PASS")
 
-    def test_production_verify_observes_late_homekit_hash_drift(self):
+    def test_production_verify_rejects_late_homekit_pairing_drift(self):
         self.stage()
         self.install()
         state = self.root / f".storage/homekit.{self.BRIDGE}.state"
@@ -442,7 +454,7 @@ class VentaReleaseTransactionTests(unittest.TestCase):
             now += seconds
             if now >= 240:
                 data = json.loads(saved)
-                data["accessories_hash"] = "different_topology_or_order"
+                data["private_key"] = "changed_after_boot"
                 data["config_version"] += 1
                 state.write_text(json.dumps(data))
         clock = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
@@ -454,6 +466,45 @@ class VentaReleaseTransactionTests(unittest.TestCase):
             rel.receipt(rel.paths(self.root, self.ledger, rel.NEW)["meta"])["status"],
             "INSTALLED_NEEDS_RESTART",
         )
+
+    def test_production_verify_accepts_order_only_hash_churn(self):
+        self.stage()
+        self.install()
+        state = self.root / f".storage/homekit.{self.BRIDGE}.state"
+        saved = json.loads(state.read_text())
+        now = 0
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+            if now >= 240:
+                # A plain restart of unchanged code reproduces this: HomeKit
+                # recomputes its order-sensitive hash, AIDs and IIDs stay.
+                state.write_text(json.dumps({
+                    **saved,
+                    "config_version": saved["config_version"] + 1,
+                    "accessories_hash": "different_order_only_hash",
+                }))
+        clock = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+        with patch.object(rel, "healthy", return_value=True), patch.object(rel, "time", clock):
+            result = rel.verify(self.root, self.ledger)
+        self.assertEqual(result["status"], "PRODUCTION_VERIFY_PASS")
+        meta = rel.receipt(rel.paths(self.root, self.ledger, rel.NEW)["meta"])
+        self.assertIs(meta.get("layout_churn_observed"), True)
+
+    def test_production_verify_rejects_hash_churn_when_topology_changes(self):
+        self.stage()
+        self.install()
+        aids = self.root / f".storage/homekit.{self.BRIDGE}.aids"
+        aids.write_text(json.dumps({"accessories": {"2": "humidifier.synthetic_venta"}}))
+        state = self.root / f".storage/homekit.{self.BRIDGE}.state"
+        saved = json.loads(state.read_text())
+        state.write_text(json.dumps({
+            **saved,
+            "config_version": saved["config_version"] + 1,
+            "accessories_hash": "different_topology_hash",
+        }))
+        with self.assertRaisesRegex(ValueError, "IDENTITY_DRIFT_homekit_aids"):
+            rel.verify(self.root, self.ledger, check_health=False)
 
     def test_production_verify_waits_through_entire_stability_window(self):
         self.stage()
@@ -475,7 +526,7 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self.assertEqual(result["status"], "PRODUCTION_VERIFY_PASS")
         self.assertEqual(now, 270)
 
-    def test_guard_classifies_hash_separately_and_never_uses_payload_values(self):
+    def test_guard_tolerates_order_only_hash_and_classifies_pairing_drift(self):
         self.stage()
         self.install()
         relpath = f".storage/homekit.{self.BRIDGE}.state"
@@ -486,45 +537,55 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         data["config_version"] += 1
         after = json.dumps(data).encode()
         state.write_bytes(after)
-        with self.assertRaisesRegex(ValueError, "^IDENTITY_DRIFT_homekit_accessories_hash$"):
-            rel.verify(self.root, self.ledger, check_health=False)
+        # A plain restart of unchanged code reproduces this: order churn with
+        # identical AID/IID maps is not a pairing identity change.
+        self.assertEqual(
+            rel.verify(self.root, self.ledger, check_health=False)["status"],
+            "PRODUCTION_VERIFY_PASS",
+        )
         evidence = rel.paths(self.root, self.ledger, rel.NEW)["base"] / "first_identity_drift"
-        self.assertEqual(evidence.read_bytes(), b"homekit_accessories_hash\n")
-        self.assertEqual(evidence.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(evidence.exists())
+
         data["private_key"] = "do_not_print_this_pairing_material"
         state.write_bytes(json.dumps(data).encode())
-        with self.assertRaisesRegex(ValueError, "^IDENTITY_DRIFT_homekit_pairing_or_settings$"):
+        with self.assertRaisesRegex(ValueError,
+                                    "^IDENTITY_DRIFT_homekit_pairing_or_settings$"):
             rel.verify(self.root, self.ledger, check_health=False)
-        self.assertEqual(evidence.read_bytes(), b"homekit_accessories_hash\n")
-        state.write_bytes(after)
+        self.assertEqual(evidence.read_bytes(), b"homekit_pairing_or_settings\n")
+        self.assertEqual(evidence.stat().st_mode & 0o777, 0o600)
         self.assertEqual(rel.protected_identity_problem(before, json.dumps(data).encode(), relpath),
                          "homekit_pairing_or_settings")
         self.assertEqual(rel.protected_identity_problem(before, b"broken", relpath),
                          "homekit_state_invalid")
         self.assertEqual(rel.protected_identity_problem(before, None, relpath),
                          "homekit_state_unreadable")
+        self.assertEqual(rel.protected_identity_problem(before, after, relpath),
+                         "homekit_accessories_hash")
         self.assertEqual(rel.protected_identity_problem(before, after, ".storage/core.config_entries"),
                          "protected_config_entries")
 
+        # Pairing drift gone again: rollback must keep HomeKit's own order-only
+        # rewrite instead of restoring a stale hash that would churn again.
+        state.write_bytes(after)
         with patch.object(rel.subprocess, "run", return_value=SimpleNamespace(
             returncode=0, stdout="false",
         )):
             rel.rollback(self.root, self.ledger)
         meta = rel.receipt(rel.paths(self.root, self.ledger, rel.NEW)["meta"])
-        self.assertEqual(meta["rollback_drift_categories"], ["homekit_accessories_hash"])
-        self.assertEqual(state.read_bytes(), before)
-        self.assertEqual(evidence.read_bytes(), b"homekit_accessories_hash\n")
+        self.assertEqual(meta["rollback_drift_categories"], [])
+        self.assertEqual(state.read_bytes(), after)
+        self.assertEqual(evidence.read_bytes(), b"homekit_pairing_or_settings\n")
         restored = rel.verify_rollback(self.root, self.ledger, check_health=False)
         self.assertEqual(restored["status"], "ROLLBACK_VERIFIED")
         self.assertEqual(restored["identity_witness"], {
-            "first_rejection": "homekit_accessories_hash",
-            "before_restore": ["homekit_accessories_hash"],
+            "first_rejection": "homekit_pairing_or_settings",
+            "before_restore": [],
         })
         # A malformed supplemental receipt cannot leak or change guard semantics.
         evidence.write_text("do_not_print_this_pairing_material")
         saved = rel.paths(self.root, self.ledger, rel.NEW)["meta"]
         meta["rollback_drift_categories"] = [
-            "homekit_accessories_hash", "do_not_print_this_hash_or_identifier",
+            "homekit_pairing_or_settings", "do_not_print_this_hash_or_identifier",
         ]
         rel.save_receipt(saved, meta)
         restored = rel.verify_rollback(self.root, self.ledger, check_health=False)

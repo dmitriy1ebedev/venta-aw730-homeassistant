@@ -28,7 +28,7 @@
         "--version",
         "{version}",
         "--profile",
-        "patch-1.3.10",
+        "patch-1.3.11",
         "--backup-id",
         "{backup_id}"
       ],
@@ -46,7 +46,7 @@
         "--version",
         "{version}",
         "--profile",
-        "patch-1.3.10",
+        "patch-1.3.11",
         "--backup-id",
         "{backup_id}"
       ],
@@ -64,7 +64,7 @@
         "--version",
         "{version}",
         "--profile",
-        "patch-1.3.10"
+        "patch-1.3.11"
       ],
       "timeout_seconds": 90,
       "expect": "INSTALLED_NEEDS_RESTART"
@@ -93,7 +93,7 @@
         "--version",
         "{version}",
         "--profile",
-        "patch-1.3.10"
+        "patch-1.3.11"
       ],
       "timeout_seconds": 360,
       "retry_seconds": 12,
@@ -113,7 +113,7 @@
       "--version",
       "{version}",
       "--profile",
-      "patch-1.3.10"
+      "patch-1.3.11"
     ],
     "timeout_seconds": 180,
     "expect": "ROLLBACK_FILES_RESTORED"
@@ -130,7 +130,7 @@
         "--version",
         "{version}",
         "--profile",
-        "patch-1.3.10"
+        "patch-1.3.11"
       ],
       "timeout_seconds": 100,
       "expect": "HOMEASSISTANT_STARTED_OR_ALREADY_RUNNING"
@@ -146,7 +146,7 @@
         "--version",
         "{version}",
         "--profile",
-        "patch-1.3.10"
+        "patch-1.3.11"
       ],
       "timeout_seconds": 360,
       "retry_seconds": 12,
