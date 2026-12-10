@@ -1,9 +1,10 @@
 """Resolve the exact fresh Home Assistant backup ID for a patch release.
 
-Read-only: scans completed *custom* backups written by Home Assistant and
-requires a fresh archive whose `backup.json` carries a valid slug. Prints the
-slug for the release recipe's `capture`. Never guesses: a missing, stale or
-ambiguous candidate fails the release instead of selecting an unrelated backup.
+Read-only: scans completed native backups (Home Assistant or the bounded
+MCPshka snapshot taken before a mutating service call) and requires a fresh,
+unprotected archive whose `backup.json` carries a valid slug. Prints the slug
+for the release recipe's `capture`. Never guesses: a missing, stale, encrypted
+or ambiguous candidate fails the release instead of selecting a bad backup.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from pathlib import Path
 DEFAULT_BACKUPS = Path("/opt/homeassistant/config/backups")
 MAX_AGE_SECONDS = 7200
 MAX_METADATA = 16385
-CUSTOM_PATTERN = "Custom_backup_*.tar"
+ARCHIVE_PATTERN = "*.tar"
 SLUG = re.compile(r"[a-f0-9]{8}\Z")
 
 
@@ -32,7 +33,9 @@ def _slug(path: Path, now: float, max_age: int) -> str | None:
             metadata = json.loads(member.read(MAX_METADATA)) if member is not None else None
     except (tarfile.TarError, OSError, ValueError):
         return None
-    slug = metadata.get("slug") if isinstance(metadata, dict) else None
+    if not isinstance(metadata, dict) or metadata.get("protected") is True:
+        return None
+    slug = metadata.get("slug")
     return slug if isinstance(slug, str) and SLUG.fullmatch(slug) else None
 
 
@@ -41,7 +44,7 @@ def resolve(root: Path, *, max_age: int = MAX_AGE_SECONDS, now: float | None = N
         raise ValueError("native_backup_directory_missing")
     moment = time.time() if now is None else now
     found = []
-    for path in root.glob(CUSTOM_PATTERN):
+    for path in root.glob(ARCHIVE_PATTERN):
         slug = _slug(path, moment, max_age)
         if slug is not None:
             found.append((path.stat().st_mtime, slug))

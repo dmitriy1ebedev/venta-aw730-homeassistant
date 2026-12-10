@@ -53,12 +53,19 @@ class BackupSelectorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fresh_native_backup_missing"):
             selector.resolve(self.root, now=self.now)
 
-    def test_automatic_and_foreign_archives_are_ignored(self):
-        write_backup(self.root, "Automatic_backup_2026.tar", {"slug": "dddddddd"})
+    def test_protected_and_foreign_archives_are_ignored(self):
+        write_backup(self.root, "Automatic_backup_2026.tar",
+                     {"slug": "dddddddd", "protected": True})
         write_backup(self.root, "Custom_backup_bad.tar", {"slug": "not-a-slug"})
         write_backup(self.root, "Custom_backup_garbage.tar", b"not json")
         with self.assertRaisesRegex(ValueError, "fresh_native_backup_missing"):
             selector.resolve(self.root, now=self.now)
+
+    def test_unprotected_snapshot_with_any_name_is_accepted(self):
+        path = write_backup(self.root, "MCPshka_0123456789abcdef.tar",
+                            {"slug": "abcdef12", "protected": False, "type": "partial"})
+        os.utime(path, (self.now - 5, self.now - 5))
+        self.assertEqual(selector.resolve(self.root, now=self.now), "abcdef12")
 
     def test_symlink_and_member_without_metadata_are_ignored(self):
         real = write_backup(self.root, "Custom_backup_real.tar", {"slug": "eeeeeeee"})
