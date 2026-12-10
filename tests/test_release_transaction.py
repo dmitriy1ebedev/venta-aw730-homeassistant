@@ -803,8 +803,22 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self.assertEqual(recipe["rollback_from"], "install")
         self.assertEqual(recipe["rollback"]["name"], "restore")
         names = [item["name"] for item in recipe["steps"]]
-        self.assertEqual(names, ["preflight", "stage", "install", "restart",
-                                 "verify"])
+        self.assertEqual(names, ["backup", "preflight", "stage", "install",
+                                 "restart", "verify"])
+        version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+        profile = "patch-" + version
+        self.assertEqual(recipe["steps"][0]["capture"],
+                         {"backup_id": '"backup_id": "([a-f0-9]{8})"'})
+        for step in recipe["steps"][1:]:
+            if step["name"] == "restart":
+                continue
+            self.assertIn("--profile", step["argv"])
+            self.assertEqual(step["argv"][step["argv"].index("--profile") + 1], profile)
+        self.assertEqual(recipe["steps"][1]["argv"][-2:],
+                         ["--backup-id", "{backup_id}"])
+        self.assertEqual(recipe["steps"][2]["argv"][-2:],
+                         ["--backup-id", "{backup_id}"])
+        self.assertEqual(recipe["rollback"]["argv"][-2:], ["--profile", profile])
         self.assertIn("IDENTITY_DRIFT", recipe["steps"][-1]["fail"])
 
 

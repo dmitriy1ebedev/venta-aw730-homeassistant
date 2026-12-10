@@ -5,6 +5,8 @@
 - Add a privacy-safe HomeKit layout category to the Home Assistant diagnostics download.
 - Take the comparison baseline only when the configured Venta accessory is present.
 - Preserve the failed candidate on the Home Assistant volume during rollback.
+- Resolve the exact fresh native backup for a patch release and pin its audit
+  profile instead of failing on the historical legacy profile.
 
 ## 1.3.8 (2026-12-09)
 

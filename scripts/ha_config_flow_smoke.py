@@ -77,8 +77,17 @@ def validate(config: Path, expected_version: str) -> dict:
                 "filter": {"include_entities": ["humidifier.fixture_venta"]},
             },
         )
+        # A powered-off but available washer is a valid binding source; the
+        # repair flow rechecks the primary state without sending commands.
+        states = SimpleNamespace(
+            get=lambda entity_id: (
+                SimpleNamespace(state="off", attributes={})
+                if entity_id == humidifier.entity_id else None
+            ),
+        )
         hass = SimpleNamespace(
             data={},
+            states=states,
             config_entries=SimpleNamespace(
                 async_entries=lambda domain, *args: [bridge] if domain == "homekit" else []
             ),
@@ -111,9 +120,15 @@ def validate(config: Path, expected_version: str) -> dict:
                 from homeassistant.helpers.config_validation import custom_serializer
 
                 fields = to_field_list(opening["data_schema"], custom_serializer=custom_serializer)
-                assert len(fields) == 1
-                assert fields[0]["name"] == "humidifier_entity"
-                assert fields[0]["options"] == [(humidifier.entity_id, "Synthetic Living Room")]
+                by_name = {field["name"]: field for field in fields}
+                assert set(by_name) == {"humidifier_entity", "add_new_device"}, fields
+                assert by_name["humidifier_entity"]["type"] == "select"
+                assert by_name["humidifier_entity"]["optional"] is True
+                assert by_name["humidifier_entity"]["options"] == [
+                    (humidifier.entity_id, "Synthetic Living Room")
+                ]
+                assert by_name["add_new_device"]["type"] == "boolean"
+                assert by_name["add_new_device"]["default"] is False
                 humidifier.device_id = "other-fixture-device"
                 stale = await flow.async_step_user({"humidifier_entity": humidifier.entity_id})
                 assert stale["errors"] == {"humidifier_entity": "source_changed_review"}
