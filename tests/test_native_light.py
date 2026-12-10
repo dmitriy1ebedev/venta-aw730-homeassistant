@@ -57,15 +57,42 @@ class NativeLightTests(unittest.IsolatedAsyncioTestCase):
         light = await self.entity()
         self.assertTrue(light.available)
         self.assertEqual(light.brightness, 255)
+        async def report_state(domain, service, data, **kwargs):
+            entity = data["entity_id"]
+            self.states[entity].state = (
+                data["option"] if domain == "select" else
+                "on" if service == "turn_on" else "off"
+            )
+        self.call.side_effect = report_state
         await light.async_turn_on(brightness=128)
         self.assertEqual([x.args for x in self.call.await_args_list],
             [("switch","turn_on",{"entity_id":"switch.led"}),
              ("select","select_option",{"entity_id":"select.brightness","option":"4"})])
-        self.assertFalse(light.is_on)
-        self.states["switch.led"].state = "on"
         self.assertTrue(light.is_on)
+        self.assertEqual(light.brightness, 128)
         await light.async_turn_off()
+        self.assertFalse(light.is_on)
         self.assertEqual(self.call.await_args.args, ("switch","turn_off",{"entity_id":"switch.led"}))
+
+    async def test_unconfirmed_led_power_stops_before_writing_brightness(self):
+        light = await self.entity()
+        with patch.object(self.platform, "_READBACK_TIMEOUT", 0.015, create=True):
+            with self.assertRaisesRegex(RuntimeError, "did not confirm LED power"):
+                await light.async_turn_on(brightness=128)
+        self.call.assert_awaited_once_with(
+            "switch", "turn_on", {"entity_id": "switch.led"}, blocking=True,
+        )
+
+    async def test_unconfirmed_led_brightness_reports_failure_without_retry(self):
+        light = await self.entity()
+        self.states["switch.led"].state = "on"
+        with patch.object(self.platform, "_READBACK_TIMEOUT", 0.015, create=True):
+            with self.assertRaisesRegex(RuntimeError, "did not confirm LED brightness"):
+                await light.async_turn_on(brightness=128)
+        self.call.assert_awaited_once_with(
+            "select", "select_option", {"entity_id": "select.brightness", "option": "4"},
+            blocking=True,
+        )
 
     async def test_missing_binding_or_unknown_options_fail_closed(self):
         light = await self.entity()

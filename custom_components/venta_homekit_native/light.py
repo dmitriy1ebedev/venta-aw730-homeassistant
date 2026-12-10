@@ -1,4 +1,6 @@
 """AW730 LED power and eight verified levels over existing LocalTuya."""
+import asyncio
+
 from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
@@ -8,6 +10,8 @@ from .native_runtime import DOMAIN, device_info
 from .proxy import source_root, sources
 
 LEVELS = tuple(label for _, label in AW730.entity("brightness").options)
+_READBACK_TIMEOUT = 6.0
+_READBACK_INTERVAL = 0.1
 
 
 def find_bindings(hass, entry):
@@ -105,6 +109,18 @@ class VentaLight(LightEntity):
         await self.hass.services.async_call(domain, service,
             {"entity_id": entity_id, **data}, blocking=True)
 
+    async def _wait_for_readback(self, matches, operation):
+        """Observe HA state only; never retry the command on the LAN."""
+        try:
+            async with asyncio.timeout(_READBACK_TIMEOUT):
+                while True:
+                    self._check_transport()
+                    if matches():
+                        return
+                    await asyncio.sleep(_READBACK_INTERVAL)
+        except TimeoutError as exc:
+            raise HomeAssistantError(f"Venta did not confirm LED {operation}") from exc
+
     async def async_turn_on(self, **kwargs):
         brightness = kwargs.get(ATTR_BRIGHTNESS)
         if brightness is not None and (type(brightness) is not int or not 1 <= brightness <= 255):
@@ -112,9 +128,16 @@ class VentaLight(LightEntity):
         self._check_transport()
         if not self.is_on:
             await self._send("switch", "turn_on", self.power)
+            await self._wait_for_readback(lambda: self.is_on is True, "power")
         if brightness is not None:
             index = max(1, round(brightness * len(LEVELS) / 255))
-            await self._send("select", "select_option", self.level, option=LEVELS[index - 1])
+            option = LEVELS[index - 1]
+            await self._send("select", "select_option", self.level, option=option)
+            await self._wait_for_readback(
+                lambda: self.is_on is True and self.hass.states.get(self.level).state == option,
+                "brightness",
+            )
 
     async def async_turn_off(self, **kwargs):
         await self._send("switch", "turn_off", self.power)
+        await self._wait_for_readback(lambda: self.is_on is False, "power")
