@@ -59,6 +59,7 @@ def validate() -> list[str]:
         "tests/test_private_restore_audit.py",
         "scripts/ha_release_transaction.py",
         "scripts/ha_release_backup_id.py",
+        "scripts/ha_live_release_check.py",
         "tests/test_release_transaction.py",
         "tests/test_release_backup_id.py",
         "docs/RELEASE_1_2_0.md",
