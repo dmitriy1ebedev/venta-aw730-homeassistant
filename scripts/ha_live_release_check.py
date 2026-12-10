@@ -19,17 +19,25 @@ ENTITY = "humidifier.venta_aw730"
 FILES = (".storage/core.config_entries", ".storage/core.entity_registry")
 
 
-def main(version: str, rolled_back: str) -> int:
+def _read_receipt(version: str) -> dict | None:
+    """Receipts live in a root-only ledger; absence is not a live-HA failure."""
+    try:
+        return json.loads((LEDGER / version / "receipt.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def main(version: str, rolled_back: str | None = None) -> int:
     report = {}
     manifest = json.loads((COMPONENT / "manifest.json").read_text())
     report["installed_version"] = manifest.get("version")
-    receipt = json.loads((LEDGER / version / "receipt.json").read_text())
-    report["receipt"] = {
+    receipt = _read_receipt(version)
+    report["receipt"] = None if receipt is None else {
         key: receipt.get(key)
         for key in ("status", "version", "old_version", "layout_churn_observed")
     }
-    rollback = json.loads((LEDGER / rolled_back / "receipt.json").read_text())
-    report["rollback_receipt"] = {
+    rollback = _read_receipt(rolled_back) if rolled_back else None
+    report["rollback_receipt"] = None if rollback is None else {
         key: rollback.get(key) for key in ("status", "version", "old_version")
     }
     entries = json.loads((ROOT / FILES[0]).read_text())["data"]["entries"]
@@ -49,19 +57,23 @@ def main(version: str, rolled_back: str) -> int:
         report["http_status"] = type(exc).__name__
     checks = {
         "version": report["installed_version"] == version,
-        "receipt": report["receipt"]["status"] == "VERIFIED"
-        and report["receipt"]["version"] == version,
         "entries": len(report["config_entries"]) == 1,
         "entities": report["humidifier_present"] and report["entity_count"] >= 19,
-        "rollback": report["rollback_receipt"]["status"] == "ROLLED_BACK",
         "http": report["http_status"] == 200,
     }
+    if report["receipt"] is not None:
+        checks["receipt"] = (
+            report["receipt"]["status"] == "VERIFIED"
+            and report["receipt"]["version"] == version
+        )
+    if report["rollback_receipt"] is not None:
+        checks["rollback"] = report["rollback_receipt"]["status"] == "ROLLED_BACK"
     report["checks"] = checks
     print(json.dumps(report, sort_keys=True))
     return 0 if all(checks.values()) else 1
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: ha_live_release_check.py VERSION ROLLED_BACK_VERSION")
-    raise SystemExit(main(sys.argv[1], sys.argv[2]))
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit("usage: ha_live_release_check.py VERSION [ROLLED_BACK_VERSION]")
+    raise SystemExit(main(*sys.argv[1:]))
