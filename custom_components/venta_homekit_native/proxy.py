@@ -5,12 +5,14 @@ from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED,
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.exceptions import HomeAssistantError
 from .native_runtime import device_info
+from .source_pin import matches
 
 _READBACK_TIMEOUT = 6.0
 _READBACK_INTERVAL = 0.1
 
 def source_root(hass, entry):
-    return async_get(hass).async_get(entry.data["humidifier_entity"])
+    source = async_get(hass).async_get(entry.data["humidifier_entity"])
+    return source if matches(entry.data, source) else None
 
 
 def is_bound_root(root):

@@ -8,6 +8,8 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from .source_pin import matches
+
 DOMAIN = "venta_homekit_native"
 NATIVE_PLATFORMS = ("humidifier", "sensor", "switch", "select", "number", "button", "light")
 
@@ -46,6 +48,8 @@ async def async_setup_native(hass, entry):
     source = er.async_get(hass).async_get(entry.data["humidifier_entity"])
     if source is None or source.platform != "localtuya" or not source.device_id or not source.config_entry_id:
         raise ConfigEntryNotReady("Venta source is not registered")
+    if not matches(entry.data, source):
+        raise ConfigEntryNotReady("Venta source no longer matches the confirmed binding")
     await hass.config_entries.async_forward_entry_setups(entry, NATIVE_PLATFORMS)
     return True
 

@@ -14,7 +14,11 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
             m = types.ModuleType(name)
             m.__dict__.update(attrs)
             return m
+        pkg = types.ModuleType("_venta_proxy_fixture")
+        pkg.__path__ = [str(Path(__file__).resolve().parents[1]
+                            / "custom_components" / "venta_homekit_native")]
         modules = {
+            pkg.__name__: pkg,
             "homeassistant.helpers.entity_registry": mod(
                 "homeassistant.helpers.entity_registry", async_get=lambda hass: hass,
                 EVENT_ENTITY_REGISTRY_UPDATED="entity_registry_updated"),

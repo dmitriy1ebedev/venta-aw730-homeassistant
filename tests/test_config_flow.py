@@ -202,6 +202,62 @@ class VentaFlowTests(unittest.TestCase):
         self.assertTrue(result["data"]["native_only"])
         self.assertNotIn("bridge_entry_id", result["data"])
 
+    def test_confirmed_native_binding_survives_reload_without_retargeting(self):
+        name = "humidifier.venta_fixture"
+        self.run_flow(self.flow.async_step_user())
+        result = self.run_flow(self.flow.async_step_user({"humidifier_entity": name}))
+        self.assertRegex(result["data"].get("native_source_pin", ""), r"^[0-9a-f]{64}$")
+        self.assertNotIn(self.entities[name].unique_id, repr(result["data"]))
+
+    def test_native_start_refuses_reused_entity_id_but_keeps_legacy_compatibility(self):
+        class NotReady(RuntimeError):
+            pass
+
+        def fake(name, **attrs):
+            m = types.ModuleType(name)
+            m.__dict__.update(attrs)
+            return m
+
+        ha_config = sys.modules["homeassistant.config_entries"]
+        self.addCleanup(delattr, ha_config, "ConfigEntryState")
+        ha_config.ConfigEntryState = SimpleNamespace(NOT_LOADED="not_loaded")
+        modules = {
+            "homeassistant.const": fake("homeassistant.const", EVENT_HOMEASSISTANT_STARTED="started"),
+            "homeassistant.exceptions": fake("homeassistant.exceptions", ConfigEntryNotReady=NotReady),
+            "homeassistant.helpers.device_registry": fake(
+                "homeassistant.helpers.device_registry", DeviceInfo=lambda **kw: kw),
+        }
+        name = "humidifier.venta_fixture"
+        self.run_flow(self.flow.async_step_user())
+        data = self.run_flow(self.flow.async_step_user({"humidifier_entity": name}))["data"]
+        # The independent malformed-pin check must fail closed even when a
+        # fixture has the same entity_id and a valid LocalTuya registry row.
+        entry = SimpleNamespace(data={**data, "native_source_pin": ""})
+        forwarded = []
+
+        async def forward(value, platforms):
+            forwarded.append(tuple(platforms))
+
+        self.hass.config_entries.async_forward_entry_setups = forward
+        with patch.dict(sys.modules, modules):
+            spec = importlib.util.spec_from_file_location(
+                self.module.__package__ + ".native_runtime", INTEGRATION / "native_runtime.py")
+            runtime = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(runtime)
+            with self.assertRaises(NotReady):
+                self.run_flow(runtime.async_setup_native(self.hass, entry))
+            self.assertEqual(forwarded, [])
+            entry.data = data
+            self.assertTrue(self.run_flow(runtime.async_setup_native(self.hass, entry)))
+            self.assertEqual(forwarded, [runtime.NATIVE_PLATFORMS])
+            self.entities[name] = entity(name, device="replacement-washer")
+            with self.assertRaises(NotReady):
+                self.run_flow(runtime.async_setup_native(self.hass, entry))
+            self.assertEqual(len(forwarded), 1)
+            entry.data = {"humidifier_entity": name, "native_only": True}
+            self.assertTrue(self.run_flow(runtime.async_setup_native(self.hass, entry)))
+            self.assertEqual(len(forwarded), 2)
+
     def test_native_choices_show_names_and_keep_separate_identifiers(self):
         a = self.entities["humidifier.venta_fixture"]
         a.name = "Living room"

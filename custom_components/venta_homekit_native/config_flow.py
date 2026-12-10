@@ -15,6 +15,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
 from . import DOMAIN
+from .source_pin import FIELD as NATIVE_SOURCE_PIN, fingerprint
 from .install_localtuya_template import install as install_localtuya_template
 from .entity_discovery import (
     DiscoveryError,
@@ -166,7 +167,10 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if current.get(humidifier) == offered[humidifier]:
                     return self.async_create_entry(
                         title="Venta AW730",
-                        data={"humidifier_entity": humidifier, "native_only": True},
+                        data={
+                            "humidifier_entity": humidifier, "native_only": True,
+                            NATIVE_SOURCE_PIN: fingerprint(current[humidifier]),
+                        },
                     )
                 humidifiers, offered = self._setup_candidates()
                 if not humidifiers:
