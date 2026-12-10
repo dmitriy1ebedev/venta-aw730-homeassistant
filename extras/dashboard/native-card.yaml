@@ -6,7 +6,7 @@ title: Venta AW730
 show_header_toggle: false
 entities:
   - humidifier.venta_native_aw730
-  - fan.venta_native_aw730_speed
+  - select.venta_native_aw730_fan_speed
   - light.venta_native_aw730_led
   - sensor.venta_native_aw730_humidity
   - sensor.venta_native_aw730_temperature

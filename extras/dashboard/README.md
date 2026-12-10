@@ -43,7 +43,9 @@ use this card.
   not the optional JavaScript above, and has no group power toggle.
 - In **Settings → Devices & services → Venta AW730**, open the native
   device's entity list and copy the actual entity IDs. The example
-  `venta_native_*` IDs are placeholders. Do not match by display name
+  `venta_native_*` IDs are placeholders. For fan speed, select the native
+  **Fan Speed** entity (`select`); native-only setup does not add a `fan`.
+  Do not match by display name
   or use similarly named LocalTuya/template entities. Remove missing
   optional rows. Leave the existing card unchanged until acceptance.
 - [native-automation.yaml](native-automation.yaml) is an optional
@@ -59,7 +61,9 @@ use this card.
 
 **По-русски:** для нативных сущностей есть [штатная карточка HA](native-card.yaml)
 без JS. Скопируйте ID из интеграции Venta AW730, а не из LocalTuya и не по
-похожим названиям. [Пример автоматизации](native-automation.yaml) изначально
+похожим названиям. Для скорости вентилятора выберите нативную сущность
+«Скорость вентилятора» (`select`): в нативном режиме отдельного `fan` нет.
+[Пример автоматизации](native-automation.yaml) изначально
 выключен и меняет только целевую влажность уже включённой мойки.
 Карточку и автоматизацию нужно отдельно принять на рабочем HA; проверка
 YAML в тестах не подтверждает работу физического устройства.

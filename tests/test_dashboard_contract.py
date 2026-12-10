@@ -24,8 +24,9 @@ class DashboardContractTests(unittest.TestCase):
         entities = card["entities"]
         self.assertEqual(
             {entity.split(".")[0] for entity in entities},
-            {"humidifier", "fan", "light", "sensor"},
+            {"humidifier", "select", "light", "sensor"},
         )
+        self.assertIn("select.venta_native_aw730_fan_speed", entities)
         self.assertTrue(all(".venta_native_" in entity for entity in entities))
         target = next(entity for entity in entities if entity.startswith("humidifier."))
         self.assertIs(auto["initial_state"], False)
