@@ -285,6 +285,21 @@ def validate(
                 reload_venta.assert_called_once_with(fake_hass)
             reload_venta.reset_mock()
 
+            # The stock accessory can be registered after the bridge reports
+            # RUNNING. Wait for Venta itself; never reload the neighboring one.
+            del bridge_items[venda_aid]
+
+            async def late_native_registration(_delay):
+                assert other_aid in bridge_items
+                bridge_items[venda_aid] = SimpleNamespace(entity_id=venta_entity)
+
+            with patch.object(venta.asyncio, "sleep", side_effect=late_native_registration) as wait:
+                await venta._reload_when_bridge_ready(fake_hass)
+                wait.assert_awaited_once()
+                reload_venta.assert_called_once_with(fake_hass)
+                assert bridge_items[other_aid] is other_accessory
+            reload_venta.reset_mock()
+
             del bridge_items[venda_aid]
             with patch.object(venta.asyncio, "sleep") as wait:
                 await venta._reload_when_bridge_ready(fake_hass)
