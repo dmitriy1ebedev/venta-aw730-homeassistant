@@ -89,6 +89,16 @@ async def exercise(config: Path, version: str) -> dict:
         hass.states.async_set(relay.entity_id, "off")
         await hass.async_block_till_done()
         proxy.async_write_ha_state.reset_mock()
+        hass.states.async_set(root.entity_id, "unavailable")
+        await hass.async_block_till_done()
+        assert proxy.async_write_ha_state.called
+        assert not primary.available and not proxy.available
+        assert hass.states.get(relay.entity_id).state == "off"
+        await must_block(proxy)
+        hass.states.async_set(root.entity_id, "off")
+        await hass.async_block_till_done()
+        assert primary.available and proxy.available
+        proxy.async_write_ha_state.reset_mock()
         registry.async_update_entity(root.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
         await hass.async_block_till_done()
         assert proxy.async_write_ha_state.called

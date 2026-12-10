@@ -108,6 +108,26 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         await proxy.call("turn_on", entity_id="switch.foreign")
         call.assert_awaited_once_with("switch", "turn_on", {"entity_id": proxy.source}, blocking=True)
 
+    async def test_cached_child_cannot_accept_commands_when_root_disconnects(self):
+        proxy, _, call, child = self.live_proxy()
+        root = types.SimpleNamespace(state="on")
+        proxy.hass.states.get = lambda entity: root if entity == "humidifier.venta" else child
+        self.assertTrue(proxy.available)
+        for unavailable in ("unavailable", "unknown", None):
+            with self.subTest(unavailable=unavailable):
+                proxy.hass.states.get = lambda entity: (
+                    (types.SimpleNamespace(state=unavailable) if unavailable else None)
+                    if entity == "humidifier.venta" else child)
+                self.assertFalse(proxy.available)
+                with self.assertRaisesRegex(RuntimeError, "transport unavailable"):
+                    await proxy.call("turn_on")
+        call.assert_not_awaited()
+        root.state = "off"  # Connected but deliberately off.
+        proxy.hass.states.get = lambda entity: root if entity == "humidifier.venta" else child
+        self.assertTrue(proxy.available)
+        await proxy.call("turn_on")
+        call.assert_awaited_once()
+
     async def test_rebound_reused_and_disabled_entities_fail_closed(self):
         proxy, records, call, _ = self.live_proxy()
         source = records[proxy.source]
@@ -192,7 +212,8 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         record = types.SimpleNamespace(state="55", attributes={"min": 30, "max": 70})
         registry = {row.entity_id: row for row in (root, source)}
         device.hass = types.SimpleNamespace(async_get=registry.get,
-            states=types.SimpleNamespace(get=lambda entity: record if entity == source.entity_id else None),
+            states=types.SimpleNamespace(get=lambda entity: (record if entity == source.entity_id else
+                                                types.SimpleNamespace(state="on") if entity == root.entity_id else None)),
             services=types.SimpleNamespace(async_call=call))
         return device, call, record, registry
 
@@ -232,7 +253,8 @@ class SourceBindingTests(unittest.IsolatedAsyncioTestCase):
         record = types.SimpleNamespace(state=current, attributes={"options": options})
         registry = {row.entity_id: row for row in (root, source)}
         device.hass = types.SimpleNamespace(async_get=registry.get,
-            states=types.SimpleNamespace(get=lambda entity: record if entity == source.entity_id else None),
+            states=types.SimpleNamespace(get=lambda entity: (record if entity == source.entity_id else
+                                                types.SimpleNamespace(state="on") if entity == root.entity_id else None)),
             services=types.SimpleNamespace(async_call=call))
         return device, call, record, registry
 
