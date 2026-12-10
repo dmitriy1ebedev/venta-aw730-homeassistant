@@ -1,0 +1,22 @@
+# Optional Yaha v1.1.3 example. Merge only the entity_config entry into an
+# existing Yaha configuration; do not replace the export filter or run it as-is.
+# Replace BOTH placeholders with entities from the same native Venta device.
+# Export only the humidifier for this card, not the linked LED separately.
+# Backlight and brightness are inherited from the linked native light; do not
+# copy legacy custom_toggles/custom_ranges or advertise RGB. Verify actual
+# mode readback and the one card in the Alice app before relying on controls.
+#
+# Пример для Yaha v1.1.3. Добавьте только запись entity_config в существующую
+# конфигурацию. Не заменяйте фильтр экспорта и не вставляйте пример без замены ID.
+# Оба ID берите из одного нативного устройства Venta; LED отдельно не экспортируйте.
+# Сначала проверьте реальный режим и отображение одной карточки в приложении.
+yandex_smart_home:
+  entity_config:
+    humidifier.venta_native_aw730:
+      type: devices.types.humidifier
+      modes:
+        program:
+          auto: ['Auto']
+          normal: ['Manual']
+          quiet: ['Sleep']
+      backlight_entity_id: light.venta_native_aw730_led
