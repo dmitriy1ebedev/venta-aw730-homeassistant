@@ -5,14 +5,8 @@
 # Venta AW730
 
 [![Validation](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml/badge.svg)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/actions/workflows/validate.yml)
-[![Version 1.3.11](https://img.shields.io/badge/version-1.3.11-yellow)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases)
-
-**Published release: [1.3.7](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases/tag/v1.3.7).** The setup below reuses the LocalTuya connection.
+[![Latest release](https://img.shields.io/github/v/release/dmitriy1ebedev/venta-aw730-homeassistant?label=Release)](https://github.com/dmitriy1ebedev/venta-aw730-homeassistant/releases/latest)
 [![Home Assistant](https://img.shields.io/badge/Home_Assistant-2026.11%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
-[![Apple HomeKit](https://img.shields.io/badge/Apple-HomeKit-111111?logo=apple&logoColor=white)](https://www.home-assistant.io/integrations/homekit/)
-[![Yandex Alice](https://img.shields.io/badge/Yandex-Alice-FFCC00)](https://docs.yaha-cloud.ru/)
-[![LocalTuya](https://img.shields.io/badge/LocalTuya-Tuya%203.4-2185D0)](https://github.com/xZetsubou/hass-localtuya)
-[![RU / EN](https://img.shields.io/badge/README-RU%20%7C%20EN-5865F2)](README.ru.md)
 [![MIT](https://img.shields.io/badge/license-MIT-00897B)](LICENSE)
 
 [English](README.md) · [Русский](README.ru.md)
