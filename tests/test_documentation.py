@@ -21,15 +21,17 @@ class DocumentationContractTests(unittest.TestCase):
         for historical in ("1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4"):
             self.assertIn("## " + historical + " (", changelog)
         self.assertEqual((ROOT / "VERSION").read_text().strip(), version)
-        for name, label in (("README.md", "Version"), ("README.ru.md", "Версия")):
+
+    def test_readmes_link_to_latest_published_release(self):
+        repo = "dmitriy1ebedev/venta-aw730-homeassistant"
+        badge = f"https://img.shields.io/github/v/release/{repo}?label=Release"
+        target = f"https://github.com/{repo}/releases/latest"
+        for name, label in (("README.md", "Latest release"),
+                            ("README.ru.md", "Последний релиз")):
             with self.subTest(readme=name):
                 readme = (ROOT / name).read_text()
-                badges = re.findall(
-                    r"img\.shields\.io/badge/version-([0-9]+\.[0-9]+\.[0-9]+)-",
-                    readme,
-                )
-                self.assertEqual(badges, [version], "README badge must match manifest")
-                self.assertIn(f"[![{label} {version}]", readme)
+                self.assertEqual(readme.count(f"[![{label}]({badge})]({target})"), 1)
+                self.assertNotRegex(readme, r"img\.shields\.io/badge/version-[0-9]")
 
     def test_installer_documentation_matches_managed_sync(self):
         architecture = (ROOT / "docs/architecture.md").read_text()
