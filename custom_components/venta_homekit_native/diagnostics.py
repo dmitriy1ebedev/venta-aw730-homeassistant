@@ -347,12 +347,49 @@ def homekit_layout_change(
     return classify(sample[1], _capture_hap(_selected_hap_bridge(hass, entry_id, ready_state)))
 
 
+def _native_binding_status(hass: Any, entry: Any) -> str:
+    """Classify the configured LocalTuya registry source without exposing IDs."""
+    from .proxy import is_bound_root, source_root
+
+    try:
+        root = source_root(hass, entry)
+        if root is None:
+            return "missing"
+        if root.platform == "localtuya" and root.disabled_by is not None:
+            return "disabled"
+        return "registered" if is_bound_root(root) else "invalid"
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return "unknown"
+
+
+def _native_diagnostics(hass: Any, entry: Any, source: Any) -> dict[str, str]:
+    result = {
+        "profile": "native_only", "source_binding": "invalid",
+        "source_state": "not_checked",
+    }
+    if (not isinstance(source, str) or not source.startswith("humidifier.")
+            or not source.partition(".")[2]):
+        return result
+    binding = _native_binding_status(hass, entry)
+    result["source_binding"] = binding
+    if binding == "registered":
+        # This is the cached HA state, not a network or MQTT probe.
+        state = _entity_status(getattr(hass, "states", None), source, is_device=True)
+        result["source_state"] = state if state in ("off", "on", "missing", "unavailable") else "unknown"
+    return result
+
+
 async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str, str]:
-    """Expose one privacy-safe category through the standard HA download."""
+    """Expose only privacy-safe status through the standard HA download."""
     domain = "venta_homekit_native"
-    data = getattr(hass, "data", {}).get(domain)
     result = {"homekit_layout_change": "unverified"}
-    if getattr(entry, "domain", None) != domain or not isinstance(data, dict):
+    if getattr(entry, "domain", None) != domain:
+        return result
+    entry_data = getattr(entry, "data", None)
+    if entry_data is not None and entry_data.get("native_only") is True:
+        return _native_diagnostics(hass, entry, entry_data.get("humidifier_entity"))
+    data = getattr(hass, "data", {}).get(domain)
+    if not isinstance(data, dict):
         return result
     owner = data.get("config_entry_id")
     if owner is not None and owner != getattr(entry, "entry_id", None):

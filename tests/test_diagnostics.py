@@ -8,6 +8,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +46,49 @@ class FakeEntries:
 
 
 class DiagnosticsDownloadTests(unittest.IsolatedAsyncioTestCase):
+    async def test_native_download_reports_cached_source_without_hap_or_secrets(self):
+        source = ENTITY_IDS["humidifier"]
+        entry = SimpleNamespace(domain="venta_homekit_native", data={
+            "native_only": True, "humidifier_entity": source, "token": PRIVATE[0],
+        })
+
+        def no_hap():
+            self.fail("Native-only diagnostics must not sample a HomeKit bridge")
+
+        hass = SimpleNamespace(
+            data={"venta_homekit_native": {"homekit_diagnostic": no_hap}},
+            states={}, services=SimpleNamespace(async_call=no_hap),
+        )
+        expected = {"profile": "native_only", "source_binding": "registered"}
+        for raw, status in (
+            (None, "missing"), ("off", "off"), ("on", "on"),
+            ("unknown", "unknown"), ("unavailable", "unavailable"),
+            (PRIVATE[0], "unknown"),
+        ):
+            with self.subTest(raw=raw):
+                hass.states = {} if raw is None else {
+                    source: SimpleNamespace(state=raw, attributes={"secret": PRIVATE[1]}),
+                }
+                with patch.object(diag, "_native_binding_status", return_value="registered", create=True):
+                    result = await diag.async_get_config_entry_diagnostics(hass, entry)
+                self.assertEqual(result, {**expected, "source_state": status})
+                for private in PRIVATE:
+                    self.assertNotIn(private, json.dumps(result))
+
+    async def test_native_download_ignores_cached_state_for_unusable_binding(self):
+        entry = SimpleNamespace(domain="venta_homekit_native", data={
+            "native_only": True, "humidifier_entity": ENTITY_IDS["humidifier"],
+        })
+        hass = SimpleNamespace(states=None)
+        for binding in ("missing", "disabled", "invalid", "unknown"):
+            with self.subTest(binding=binding):
+                with patch.object(diag, "_native_binding_status", return_value=binding, create=True):
+                    result = await diag.async_get_config_entry_diagnostics(hass, entry)
+                self.assertEqual(result, {
+                    "profile": "native_only", "source_binding": binding,
+                    "source_state": "not_checked",
+                })
+
     async def test_export_contains_only_allowlisted_homekit_category(self):
         hass = SimpleNamespace(data={"venta_homekit_native": {
             "homekit_diagnostic": lambda: "aid_order_only",
