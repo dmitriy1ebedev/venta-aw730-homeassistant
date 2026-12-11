@@ -196,3 +196,42 @@ class HAPClassificationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class HomeKitVentaComparisonTests(unittest.TestCase):
+    @staticmethod
+    def shape(aid=2, *, enhanced=False):
+        services = [{
+            "iid": 10, "type": "BD",
+            "characteristics": [{"iid": 11, "type": "B4",
+                                 "valid-values": [0, 1] if enhanced else [1]}],
+        }]
+        if enhanced:
+            services[0].update(primary=True, linked=[20, 30])
+            services += [
+                {"iid": 20, "type": "49", "characteristics": [
+                    {"iid": 21, "type": "25", "perms": ["pr", "pw"]}]},
+                {"iid": 30, "type": "43", "characteristics": [
+                    {"iid": 31, "type": "25", "perms": ["pr", "pw"]},
+                    {"iid": 32, "type": "8", "perms": ["pr", "pw"]}]},
+            ]
+        return {"aid": aid, "services": services}
+
+    def test_comparison_distinguishes_stock_and_legacy_extension(self):
+        report = identity._compare_venta_hap(self.shape(4), self.shape(),
+                                            self.shape(enhanced=True))
+        self.assertEqual(report["stock_target_modes"], [1])
+        self.assertTrue(report["legacy_enhanced_has_linked_auto_and_led"])
+        self.assertFalse(report["ios_card_verified"])
+
+    def test_comparison_rejects_unlinked_led(self):
+        broken = self.shape(enhanced=True)
+        broken["services"][0]["linked"] = [20]
+        with self.assertRaisesRegex(AssertionError, "linked LED"):
+            identity._compare_venta_hap(self.shape(4), self.shape(), broken)
+
+    def test_comparison_rejects_identity_change_and_advertised_dehumidifier(self):
+        for broken in (self.shape(5, enhanced=True), self.shape(enhanced=True)):
+            if broken["aid"] == 2:
+                broken["services"][0]["characteristics"][0]["valid-values"] = [0, 1, 2]
+            with self.assertRaises(AssertionError):
+                identity._compare_venta_hap(self.shape(4), self.shape(), broken)
