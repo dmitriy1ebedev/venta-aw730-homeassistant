@@ -129,8 +129,9 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self._native_bridge_fixture()
         config = self.root / "configuration.yaml"
         before = config.read_bytes()
-        with patch.object(rel, "NEW", "1.3.12"):
-            self.assertEqual(rel.select_bridge(self.root), self.BRIDGE)
+        for version in ("1.3.12", "1.3.13"):
+            with self.subTest(version=version), patch.object(rel, "NEW", version):
+                self.assertEqual(rel.select_bridge(self.root), self.BRIDGE)
         self.assertEqual(config.read_bytes(), before)
 
     def test_1312_refuses_wrong_or_disabled_native_export(self):
@@ -213,6 +214,18 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self.assertEqual(
             rel.EXPECTED_OLD_TREES[profile],
             "c49f7f3c82dd8608522985c84678a40c609f5ae25924225b9a6ccb46fa4a2194",
+        )
+        self._assert_homekit_drift_rollback(profile)
+
+    def test_1313_pins_installed_1312_and_preserves_its_rollback(self):
+        profile = "patch-1.3.13"
+        self.assertEqual(rel.RELEASE_PROFILES[profile], (
+            "1.3.12", "1.3.13",
+            "ea1507ede1744659f69dd6fbae36eae38d212fbdf8cdd0813f392659c7f1bb38",
+        ))
+        self.assertEqual(
+            rel.EXPECTED_OLD_TREES[profile],
+            "f79513e3bec62ef2f7458b86b6147e244e398d6c0849f46cb316245d9751abe7",
         )
         self._assert_homekit_drift_rollback(profile)
 

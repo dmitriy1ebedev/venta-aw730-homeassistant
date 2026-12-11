@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.13 (2026-12-11)
+
+- Keep a confirmed native Venta entry available on Home Assistant restart when
+  its existing HomeKit bridge exports the native humidifier instead of the
+  retired YAML accessory. Unknown or conflicting mappings still refuse setup.
+- Pin the guarded upgrade to the exact previously installed 1.3.12 component.
+  Existing HomeKit, Alice, and LocalTuya configuration are not migrated.
+
 ## 1.3.12 (2026-12-11)
 
 - Pin the LocalTuya source a new native Venta entry was confirmed against with a

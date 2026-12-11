@@ -202,6 +202,60 @@ class VentaCommandBehaviorTests(unittest.IsolatedAsyncioTestCase):
         self.assert_services(("humidifier", "set_mode"))
         self.assertEqual(self.hass.services.calls[-1][2]["mode"], "Manual")
 
+    async def test_startup_keeps_native_entry_when_legacy_yaml_is_no_longer_exported(self):
+        domain = self.integration.DOMAIN
+        exported = "humidifier.venta_native"
+        local = self.entity
+        bridge = types.SimpleNamespace(
+            entry_id="homekit-ci", title="Home",
+            options={"mode": "bridge", "filter": {"include_entities": [exported]}},
+        )
+        entry = types.SimpleNamespace(
+            entry_id="venta-ci", disabled_by=None,
+            data={"native_only": True, "humidifier_entity": local},
+        )
+        registry = {
+            local: types.SimpleNamespace(
+                platform="localtuya", config_entry_id="localtuya-ci",
+                device_id="device-ci", disabled_by=None,
+            ),
+            exported: types.SimpleNamespace(
+                platform=domain, config_entry_id=entry.entry_id, disabled_by=None,
+            ),
+        }
+        self.hass.is_running = True
+        self.hass.data = {}
+        self.hass.config_entries = types.SimpleNamespace(
+            async_entries=lambda name: {"homekit": [bridge], domain: [entry]}.get(name, [])
+        )
+        yaml = {domain: {
+            "humidifier_entity": local, "bridge_title": bridge.title,
+            "fan_entity": self.fan, "led_entity": self.led,
+            "brightness_entity": self.brightness, "temperature_entity": self.temp,
+            "humidity_entity": "sensor.fixture_humidity",
+        }}
+        er = types.ModuleType("homeassistant.helpers.entity_registry")
+        er.async_get = lambda _hass: types.SimpleNamespace(async_get=registry.get)
+        before = dict(self.integration.TYPES)
+        helpers = types.ModuleType("homeassistant.helpers")
+        helpers.entity_registry = er
+        with patch.dict(sys.modules, {
+            "homeassistant": types.ModuleType("homeassistant"),
+            "homeassistant.helpers": helpers,
+            "homeassistant.helpers.entity_registry": er,
+            self.integration.__name__: self.integration,
+        }):
+            self.assertTrue(await self.integration.async_setup(self.hass, yaml))
+            self.assertEqual(self.integration.TYPES, before)
+            self.assertEqual(self.hass.services.calls, [])
+            self.assertEqual(self.hass.tasks, [])
+            registry[exported].config_entry_id = "unrelated-ci"
+            self.assertFalse(await self.integration.async_setup(self.hass, yaml))
+            registry[exported].config_entry_id = entry.entry_id
+            registry[local].disabled_by = "user"
+            self.assertFalse(await self.integration.async_setup(self.hass, yaml))
+        self.assertEqual(self.integration.TYPES, before)
+
     async def test_unavailable_skips_control_commands(self):
         for state in ("unknown", "unavailable"):
             self.hass.states[self.entity] = FakeState(state, mode="Manual")

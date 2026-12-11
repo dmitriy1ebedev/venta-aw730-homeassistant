@@ -446,6 +446,41 @@ async def _reload_when_bridge_ready(hass: HomeAssistant) -> None:
         _LOGGER.warning("Venta HomeKit bridge not ready after 240 seconds; not reloading")
 
 
+def _confirmed_native_export(hass, legacy_source, included, excluded):
+    """Allow the native entry to start without re-enabling a stale YAML export."""
+    native_entries = [
+        entry for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.data.get("native_only") is True
+        and getattr(entry, "disabled_by", None) is None
+        and entry.data.get("humidifier_entity") == legacy_source
+    ]
+    if len(native_entries) != 1:
+        return False
+
+    from homeassistant.helpers import entity_registry as er
+    from .source_pin import matches
+
+    entry = native_entries[0]
+    registry = er.async_get(hass)
+    source = registry.async_get(legacy_source)
+    if (source is None or source.platform != "localtuya"
+        or source.disabled_by is not None or not source.device_id
+        or not source.config_entry_id or not matches(entry.data, source)):
+        return False
+
+    matching = []
+    for entity_id in included:
+        if (not isinstance(entity_id, str)
+            or not entity_id.startswith("humidifier.")
+            or entity_id == legacy_source or entity_id in excluded):
+            continue
+        row = registry.async_get(entity_id)
+        if (row is not None and row.platform == DOMAIN
+            and row.config_entry_id == entry.entry_id and row.disabled_by is None):
+            matching.append(entity_id)
+    return len(matching) == 1
+
+
 async def async_setup(hass: HomeAssistant, config: dict, *, _from_entry=False) -> bool:
     global ENTITY, BRIDGE_ENTRY, FAN, LED, BRIGHTNESS, TEMPERATURE, HUMIDITY, EXTRA_ENTITIES
     values = config.get(DOMAIN)
@@ -487,6 +522,9 @@ async def async_setup(hass: HomeAssistant, config: dict, *, _from_entry=False) -
     if (included and values["humidifier_entity"] not in included) or (
         values["humidifier_entity"] in excluded
     ):
+        if _confirmed_native_export(hass, values["humidifier_entity"], included, excluded):
+            _LOGGER.info("Venta: keeping the confirmed native export; legacy YAML patch is inactive")
+            return True
         _LOGGER.error("Venta: humidifier must be included in existing HomeKit bridge")
         return False
     original = TYPES.get("HumidifierDehumidifier")
