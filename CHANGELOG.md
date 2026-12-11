@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.15 (2026-12-11)
+
+- Return the established read-only diagnostics schema for native-only Venta
+  so MCPshka can safely read the cached LocalTuya state. The standard HA
+  diagnostics download, HomeKit bridge, and device controls are unchanged.
+
 ## 1.3.14 (2026-12-11)
 
 - Register the read-only diagnostics service for native-only Venta setups.

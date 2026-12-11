@@ -8,7 +8,9 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .diagnostics import async_get_config_entry_diagnostics
+from pathlib import Path
+
+from .diagnostics import _localtuya_status, _manifest_version, async_get_config_entry_diagnostics
 from .source_pin import matches
 
 DOMAIN = "venta_homekit_native"
@@ -68,13 +70,33 @@ def register_native_diagnostics(hass, response_type):
             and entry.disabled_by is None
             and entry.state is ConfigEntryState.LOADED
         ]
-        if len(entries) != 1:
-            return {
-                "profile": "native_only",
-                "source_binding": "ambiguous" if entries else "not_loaded",
-                "source_state": "not_checked",
-            }
-        return await async_get_config_entry_diagnostics(hass, entries[0])
+        native = (
+            await async_get_config_entry_diagnostics(hass, entries[0])
+            if len(entries) == 1 else {}
+        )
+        # MCPshka's allowlist only accepts the established service schema v1.
+        # Keep the separate HA-download report unchanged; never forward its raw data.
+        registered = native.get("source_binding") == "registered"
+        state = native.get("source_state")
+        if state not in ("on", "off", "missing", "unavailable"):
+            state = "unknown"
+        localtuya = _localtuya_status(hass.config_entries.async_entries("localtuya"))
+        recommendation = "none"
+        if not registered:
+            recommendation = "review_venta_configuration"
+        elif localtuya != "loaded":
+            recommendation = "check_localtuya_load_state"
+        elif state in ("unknown", "missing", "unavailable"):
+            recommendation = "check_localtuya_connection_logs"
+        return {
+            "schema": 1,
+            "integration_version": _manifest_version(Path(__file__).with_name("manifest.json")),
+            "configuration": "complete" if registered else "incomplete",
+            "localtuya": localtuya,
+            "humidifier": state,
+            "recommendation": recommendation,
+            "protocol_error": "not_available_from_entity_state",
+        }
 
     hass.services.async_register(DOMAIN, service, report, supports_response=response_type)
 

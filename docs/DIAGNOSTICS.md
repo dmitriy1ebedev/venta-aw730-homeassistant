@@ -43,7 +43,7 @@ or reporting AIDs or IIDs. It does not relax installation or rollback checks.
 ```json
 {
   "schema": 1,
-  "integration_version": "1.3.14",
+  "integration_version": "1.3.15",
   "home_assistant_version": "2026.11.1",
   "localtuya_version": "2026.10.0",
   "configuration": "complete",

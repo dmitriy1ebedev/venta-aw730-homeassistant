@@ -46,6 +46,8 @@ EXPECTED_OLD_TREES = {
     "patch-1.3.13": "f79513e3bec62ef2f7458b86b6147e244e398d6c0849f46cb316245d9751abe7",
     # 0ee57f1: exact component transferred by the preceding 1.3.13 release.
     "patch-1.3.14": "d0fd2289cfd4d4dc4c47e4fb83c88f67fd19646eaa89be79fb710069d66cb6c6",
+    # 3fa4ee4: exact component transferred by 1.3.14.
+    "patch-1.3.15": "5dd70d8e8898781140a401080d4f9ffe6695d9cb17bf7ac0e4fbc83a570c19dc",
 }
 EXPECTED_OLD_TREE_SHA256: str | None = None
 EXPECTED_BACKUP_ID: str | None = None
@@ -110,8 +112,12 @@ RELEASE_PROFILES = {
         "1.3.13", "1.3.14",
         "e3d28fabb23f670553667b4f0859b7f1ef7d8f02437aad2e26e62e875bee04fc",
     ),
+    "patch-1.3.15": (
+        "1.3.14", "1.3.15",
+        "dd63eb9dc3e5352bae4e882497cde71673ed840a1dc8c78eb7b592f8cab6fb93",
+    ),
 }
-PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11", "1.3.12", "1.3.13", "1.3.14"})
+PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11", "1.3.12", "1.3.13", "1.3.14", "1.3.15"})
 
 
 def validate_live_code(component: Path, expected: str | None) -> None:
@@ -217,7 +223,7 @@ def select_bridge(root: Path) -> str:
         and b"humidifier_entity:" in legacy
         and entity.encode() in legacy):
         return bridge
-    if NEW in ("1.3.12", "1.3.13", "1.3.14") and native_bridge_binding(root, entries, entity):
+    if NEW in ("1.3.12", "1.3.13", "1.3.14", "1.3.15") and native_bridge_binding(root, entries, entity):
         return bridge
     raise ValueError("legacy_yaml_binding_not_present")
 
@@ -725,7 +731,7 @@ def verify(root: Path, ledger: Path, *, check_health: bool = True) -> dict:
     order_churn: set[str] = set()
 
     def check_identity() -> None:
-        if NEW in ("1.3.12", "1.3.13", "1.3.14"):
+        if NEW in ("1.3.12", "1.3.13", "1.3.14", "1.3.15"):
             try:
                 bridge = select_bridge(root)
             except (ValueError, KeyError, TypeError, AttributeError, OSError):
