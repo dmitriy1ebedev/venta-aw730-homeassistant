@@ -142,11 +142,49 @@ def source_version(source: Path) -> str:
     return version
 
 
+def native_bridge_binding(root: Path, entries: list[dict], exposed: str) -> bool:
+    """Prove the exported humidifier belongs to the existing native entry."""
+    native = [
+        entry for entry in entries
+        if entry.get("domain") == DOMAIN and not entry.get("disabled_by")
+        and isinstance(entry.get("data"), dict)
+        and entry["data"].get("native_only") is True
+    ]
+    if len(native) != 1:
+        return False
+    entry_id = native[0].get("entry_id")
+    source = native[0]["data"].get("humidifier_entity")
+    if (not isinstance(entry_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{6,80}", entry_id)
+        or not isinstance(source, str)
+        or not re.fullmatch(r"humidifier\.[a-z0-9_]+", source)
+        or source == exposed):
+        return False
+    try:
+        registry = json.loads(safe_regular(root / ".storage/core.entity_registry"))
+        entities = registry["data"]["entities"]
+        if not isinstance(entities, list):
+            return False
+        exposed_rows = [row for row in entities if isinstance(row, dict)
+                        and row.get("entity_id") == exposed]
+        source_rows = [row for row in entities if isinstance(row, dict)
+                       and row.get("entity_id") == source]
+    except (ValueError, KeyError, TypeError, OSError):
+        return False
+    return (len(exposed_rows) == len(source_rows) == 1
+            and exposed_rows[0].get("platform") == DOMAIN
+            and exposed_rows[0].get("config_entry_id") == entry_id
+            and not exposed_rows[0].get("disabled_by")
+            and source_rows[0].get("platform") == "localtuya"
+            and not source_rows[0].get("disabled_by"))
+
+
 def select_bridge(root: Path) -> str:
     """Existing bridge that exports precisely one Venta-like humidifier."""
     store = json.loads(safe_regular(root / ".storage/core.config_entries"))
     candidates = []
-    for entry in store.get("data", {}).get("entries", []):
+    entries = store.get("data", {}).get("entries", [])
+    for entry in entries:
         if entry.get("domain") != "homekit" or entry.get("disabled_by"):
             continue
         options = entry.get("options") or {}
@@ -163,11 +201,13 @@ def select_bridge(root: Path) -> str:
         raise ValueError("homekit_bridge_id_invalid")
     # The existing legacy YAML remains in place throughout this release.
     legacy = safe_regular(root / "configuration.yaml", 2 * 1024 * 1024)
-    if (b"venta_homekit_native:" not in legacy
-        or b"humidifier_entity:" not in legacy
-        or entity.encode() not in legacy):
-        raise ValueError("legacy_yaml_binding_not_present")
-    return bridge
+    if (b"venta_homekit_native:" in legacy
+        and b"humidifier_entity:" in legacy
+        and entity.encode() in legacy):
+        return bridge
+    if NEW == "1.3.12" and native_bridge_binding(root, entries, entity):
+        return bridge
+    raise ValueError("legacy_yaml_binding_not_present")
 
 
 def healthy() -> bool:
@@ -673,6 +713,13 @@ def verify(root: Path, ledger: Path, *, check_health: bool = True) -> dict:
     order_churn: set[str] = set()
 
     def check_identity() -> None:
+        if NEW == "1.3.12":
+            try:
+                bridge = select_bridge(root)
+            except (ValueError, KeyError, TypeError, AttributeError, OSError):
+                raise ValueError("IDENTITY_DRIFT_existing_homekit_bridge") from None
+            if bridge != meta.get("bridge_id"):
+                raise ValueError("IDENTITY_DRIFT_existing_homekit_bridge")
         if manifest_version(p["live"] / "manifest.json") != NEW:
             raise ValueError("candidate_not_installed")
         require_fingerprint(p["live"], meta.get("candidate_tree"), "installed_component_fingerprint_mismatch")

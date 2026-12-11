@@ -106,6 +106,54 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fresh_requested_native_backup_not_unique"):
             rel.fresh_backup_by_id(self.root, "0123abcd")
 
+    def _native_bridge_fixture(self):
+        entries_file = self.root / ".storage/core.config_entries"
+        entries = json.loads(entries_file.read_text())
+        exposed = entries["data"]["entries"][0]["options"]["filter"]["include_entities"]
+        exposed[:] = ["humidifier.venta_native"]
+        entries["data"]["entries"].append({
+            "domain": rel.DOMAIN, "entry_id": "native-fixture",
+            "data": {"native_only": True, "humidifier_entity": self.ENTITY},
+        })
+        entries_file.write_text(json.dumps(entries))
+        registry_file = self.root / ".storage/core.entity_registry"
+        registered = [
+            {"entity_id": "humidifier.venta_native", "platform": rel.DOMAIN,
+             "config_entry_id": "native-fixture"},
+            {"entity_id": self.ENTITY, "platform": "localtuya"},
+        ]
+        registry_file.write_text(json.dumps({"data": {"entities": registered}}))
+        return registry_file, registered
+
+    def test_1312_recognizes_confirmed_native_export_without_changing_yaml(self):
+        self._native_bridge_fixture()
+        config = self.root / "configuration.yaml"
+        before = config.read_bytes()
+        with patch.object(rel, "NEW", "1.3.12"):
+            self.assertEqual(rel.select_bridge(self.root), self.BRIDGE)
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_1312_refuses_wrong_or_disabled_native_export(self):
+        registry_file, registered = self._native_bridge_fixture()
+        with patch.object(rel, "NEW", "1.3.12"):
+            for edits in (
+                {"config_entry_id": "unrelated-fixture"},
+                {"platform": "localtuya"},
+                {"disabled_by": "user"},
+            ):
+                with self.subTest(edits=edits):
+                    mismatched = {**registered[0], **edits}
+                    registry_file.write_text(json.dumps(
+                        {"data": {"entities": [mismatched, registered[1]]}}
+                    ))
+                    with self.assertRaisesRegex(ValueError, "legacy_yaml_binding_not_present"):
+                        rel.select_bridge(self.root)
+            registry_file.write_text(json.dumps(
+                {"data": {"entities": [*registered, registered[0]]}}
+            ))
+            with self.assertRaisesRegex(ValueError, "legacy_yaml_binding_not_present"):
+                rel.select_bridge(self.root)
+
     def test_patch_transfer_keeps_rollback_outside_ha_component_discovery(self):
         parent = self.component.parent
         legacy = parent / ".venta-previous-1.2.0"
