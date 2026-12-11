@@ -33,6 +33,7 @@ CONTENT_SIGNATURES = (
 TEXT_SUFFIXES = {
     ".md", ".txt", ".py", ".js", ".ts", ".json", ".yaml", ".yml",
     ".toml", ".sh", ".xml", ".svg", ".ini", ".cfg", ".html", ".go", ".mod", ".sum",
+    ".example",
 }
 
 

@@ -38,6 +38,13 @@ class PublicationScannerTests(unittest.TestCase):
         self.assertIn("Credential-like content", result[0])
         self.assertNotIn("AAAAAAAA", result[0])
 
+    def test_yaml_examples_are_scanned_without_echoing_values(self):
+        unsafe = self.fake("examples/yaha-native.yaml.example",
+                           b"local_key: " + b"A" * 30 + b"\n")
+        safe = self.fake("examples/safe.yaml.example", b"backlight_entity_id: light.example\n")
+        result = scanner.scan_paths(self.root, [safe, unsafe])
+        self.assertEqual(result, ["Credential-like content in tracked file: " + unsafe])
+
     def test_private_key_header_rejected(self):
         name = self.fake("config.ini", b"-----BEGIN " + b"PRIVATE KEY-----\n")
         self.assertEqual(len(scanner.scan_paths(self.root, [name])), 1)
