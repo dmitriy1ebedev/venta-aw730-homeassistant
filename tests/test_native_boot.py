@@ -28,7 +28,12 @@ class NativeBootTests(unittest.IsolatedAsyncioTestCase):
         }
         target = (Path(__file__).resolve().parents[1] / "custom_components"
                    / "venta_homekit_native" / "native_runtime.py")
-        spec = importlib.util.spec_from_file_location("native_boot_fixture", target)
+        # Load as a submodule of a synthetic package so the runtime's relative
+        # imports (e.g. .source_pin) resolve exactly as they do inside Home Assistant.
+        package = types.ModuleType("native_boot_fixture")
+        package.__path__ = [str(target.parent)]
+        modules["native_boot_fixture"] = package
+        spec = importlib.util.spec_from_file_location("native_boot_fixture.native_runtime", target)
         self.runtime = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, modules):
             spec.loader.exec_module(self.runtime)
