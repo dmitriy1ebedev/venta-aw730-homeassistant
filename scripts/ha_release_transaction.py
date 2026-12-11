@@ -40,7 +40,8 @@ EXPECTED_OLD_TREES = {
     "patch-1.3.9": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
     "patch-1.3.10": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
     "patch-1.3.11": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
-    "patch-1.3.12": "dba36f6f073acad1274620c1a8e3a09fc00272dbc1e18718a5d131fc5b6177e6",
+    # a4a1129: component shipped by the verified 1.3.11 HA release.
+    "patch-1.3.12": "c49f7f3c82dd8608522985c84678a40c609f5ae25924225b9a6ccb46fa4a2194",
 }
 EXPECTED_OLD_TREE_SHA256: str | None = None
 EXPECTED_BACKUP_ID: str | None = None
@@ -94,8 +95,8 @@ RELEASE_PROFILES = {
         "2a5297c88ac9bfb0c0d13181ec4742d30e3143d66a336c352b15b86b865d9c39",
     ),
     "patch-1.3.12": (
-        "1.3.7", "1.3.12",
-        "2a5297c88ac9bfb0c0d13181ec4742d30e3143d66a336c352b15b86b865d9c39",
+        "1.3.11", "1.3.12",
+        "ea1507ede1744659f69dd6fbae36eae38d212fbdf8cdd0813f392659c7f1bb38",
     ),
 }
 PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11", "1.3.12"})

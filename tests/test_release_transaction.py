@@ -146,16 +146,30 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self._assert_out_of_scan_patch_roundtrip("1.3.6")
 
     def test_patch_profiles_reject_homekit_drift_and_verify_137_rollback(self):
-        for profile in ("patch-1.3.9", "patch-1.3.10", "patch-1.3.11", "patch-1.3.12"):
+        for profile in ("patch-1.3.9", "patch-1.3.10", "patch-1.3.11"):
             with self.subTest(profile=profile):
+                old, _, baseline_init = rel.RELEASE_PROFILES[profile]
+                self.assertEqual(old, "1.3.7")
+                self.assertEqual(baseline_init, rel.RELEASE_PROFILES["patch-1.3.8"][2])
+                self.assertEqual(rel.EXPECTED_OLD_TREES[profile],
+                                 rel.EXPECTED_OLD_TREES["patch-1.3.8"])
                 self._assert_homekit_drift_rollback(profile)
 
+    def test_1312_pins_verified_1311_and_restores_it_after_identity_drift(self):
+        profile = "patch-1.3.12"
+        # Immutable source of the verified 1.3.11 install: a4a1129.
+        self.assertEqual(rel.RELEASE_PROFILES[profile], (
+            "1.3.11", "1.3.12",
+            "ea1507ede1744659f69dd6fbae36eae38d212fbdf8cdd0813f392659c7f1bb38",
+        ))
+        self.assertEqual(
+            rel.EXPECTED_OLD_TREES[profile],
+            "c49f7f3c82dd8608522985c84678a40c609f5ae25924225b9a6ccb46fa4a2194",
+        )
+        self._assert_homekit_drift_rollback(profile)
+
     def _assert_homekit_drift_rollback(self, profile):
-        old, new, baseline_init = rel.RELEASE_PROFILES[profile]
-        self.assertEqual(old, "1.3.7")
-        self.assertEqual(baseline_init, rel.RELEASE_PROFILES["patch-1.3.8"][2])
-        self.assertEqual(rel.EXPECTED_OLD_TREES[profile],
-                         rel.EXPECTED_OLD_TREES["patch-1.3.8"])
+        old, new, _ = rel.RELEASE_PROFILES[profile]
         for directory, version in (
             (self.component, old), (self.source / "custom_components" / rel.DOMAIN, new),
         ):
