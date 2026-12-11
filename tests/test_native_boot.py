@@ -82,12 +82,14 @@ class NativeBootTests(unittest.IsolatedAsyncioTestCase):
         )
         entries = [entry]
         hass = types.SimpleNamespace(services=registry, config_entries=types.SimpleNamespace(
-            async_entries=lambda domain: entries,
+            async_entries=lambda domain: (entries if domain == self.runtime.DOMAIN else [
+                types.SimpleNamespace(state="loaded")
+            ]),
         ))
         response_type = object()
         collector = AsyncMock(return_value={
             "profile": "native_only", "source_binding": "registered",
-            "source_state": "unavailable",
+            "source_state": "unavailable", "opaque_id": "never-export-this",
         })
         with patch.object(self.runtime, "async_get_config_entry_diagnostics", collector):
             self.runtime.register_native_diagnostics(hass, response_type)
@@ -96,13 +98,20 @@ class NativeBootTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(registry.handlers[self.runtime.DOMAIN, "log_diagnostics"][0], handler)
             self.assertIs(supports, response_type)
             response = await handler(None)
-            self.assertEqual(response["source_state"], "unavailable")
+            self.assertEqual(response["schema"], 1)
+            self.assertEqual(response["configuration"], "complete")
+            self.assertEqual(response["humidifier"], "unavailable")
+            self.assertEqual(response["localtuya"], "loaded")
+            self.assertEqual(response["recommendation"], "check_localtuya_connection_logs")
+            self.assertNotIn("never-export-this", repr(response))
             self.assertNotIn("humidifier.private", repr(response))
             collector.assert_awaited_once_with(hass, entry)
             entries.append(entry)
-            self.assertEqual(await handler(None), {
-                "profile": "native_only", "source_binding": "ambiguous",
-                "source_state": "not_checked",
-            })
+            ambiguous = await handler(None)
+            self.assertEqual(ambiguous["schema"], 1)
+            self.assertEqual(ambiguous["configuration"], "incomplete")
+            self.assertEqual(ambiguous["humidifier"], "unknown")
+            self.assertEqual(ambiguous["recommendation"], "review_venta_configuration")
             entries.clear()
-            self.assertEqual((await handler(None))["source_binding"], "not_loaded")
+            self.assertEqual((await handler(None))["configuration"], "incomplete")
+            collector.assert_awaited_once()
