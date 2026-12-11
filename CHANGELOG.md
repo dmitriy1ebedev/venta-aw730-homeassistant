@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.12 (2026-12-11)
+
+- Pin the LocalTuya source a new native Venta entry was confirmed against with a
+  private fingerprint. If that source later changes, is disabled or is replaced,
+  the entry waits instead of silently binding to a different device. Existing
+  entries are not migrated or re-bound.
+- Keep the native entities unavailable while the source root is disabled or not
+  reporting on/off, instead of mirroring a stale state.
+- Add privacy-safe source binding and source state (`registered`, `disabled`,
+  `missing`, `invalid`) to the diagnostics download of native-only entries.
+- Examples: keep the Auto mode and the LED inside the same humidifier card in
+  the Alice example, and fix fan speed control in the Home Assistant panel example.
+- Publication check now scans `*.example` files; the native boot test loads the
+  runtime as a package submodule.
+
 ## 1.3.11 (2026-12-10)
 
 - Stop treating HomeKit's order-sensitive accessory hash as pairing identity:

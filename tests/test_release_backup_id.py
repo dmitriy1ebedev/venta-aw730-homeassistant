@@ -94,7 +94,7 @@ class BackupSelectorTests(unittest.TestCase):
     def test_cli_prints_the_captured_identifier(self):
         write_backup(self.root, "Custom_backup_ok.tar", {"slug": "abcdef01"})
         result = subprocess.run(
-            [sys.executable, str(Path(selector.__file__)), "--version", "1.3.11",
+            [sys.executable, str(Path(selector.__file__)), "--version", "1.3.12",
              "--backups-root", str(self.root)],
             capture_output=True, text=True, check=False,
         )

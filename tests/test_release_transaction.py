@@ -146,7 +146,7 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         self._assert_out_of_scan_patch_roundtrip("1.3.6")
 
     def test_patch_profiles_reject_homekit_drift_and_verify_137_rollback(self):
-        for profile in ("patch-1.3.9", "patch-1.3.10", "patch-1.3.11"):
+        for profile in ("patch-1.3.9", "patch-1.3.10", "patch-1.3.11", "patch-1.3.12"):
             with self.subTest(profile=profile):
                 self._assert_homekit_drift_rollback(profile)
 
