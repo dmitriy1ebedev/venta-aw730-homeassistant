@@ -45,6 +45,63 @@ def _hap_ids(accessory):
     return tuple(sorted(identities))
 
 
+def _compare_venta_hap(stock_localtuya: dict, stock_native: dict,
+                       legacy_enhanced: dict) -> dict:
+    """Compare value-free HAP metadata; this cannot inspect the iOS card."""
+    def humidifier(node):
+        matches = [svc for svc in node["services"] if svc["type"] == "BD"]
+        assert len(matches) == 1, "expected exactly one humidifier service"
+        return matches[0]
+
+    def targets(svc):
+        matches = [c["valid-values"] for c in svc["characteristics"]
+                   if c["type"] == "B4"]
+        assert len(matches) == 1, "expected exactly one target mode characteristic"
+        return sorted(matches[0])
+
+    for node in (stock_localtuya, stock_native):
+        svc = humidifier(node)
+        assert targets(svc) == [1], "stock humidifier changed its exported modes"
+        assert not svc.get("linked"), "stock humidifier unexpectedly links controls"
+        assert not any(s["type"] in ("43", "49") for s in node["services"])
+
+    stock = humidifier(stock_native)
+    enhanced = humidifier(legacy_enhanced)
+    assert legacy_enhanced["aid"] == stock_native["aid"], "accessory AID changed"
+    assert enhanced["iid"] == stock["iid"], "humidifier IID changed"
+    assert {(c["type"], c["iid"]) for c in stock["characteristics"]} <= {
+        (c["type"], c["iid"]) for c in enhanced["characteristics"]
+    }, "existing characteristic IID changed"
+    # Record historical behavior, not a recommendation to ship HAP mode 0.
+    assert targets(enhanced) == [0, 1], "legacy advertised target modes changed"
+    assert enhanced.get("primary") is True
+    services = legacy_enhanced["services"]
+    iids = [svc["iid"] for svc in services] + [
+        char["iid"] for svc in services for char in svc["characteristics"]
+    ]
+    assert len(set(iids)) == len(iids), "duplicate service or characteristic IID"
+    linked = enhanced.get("linked", [])
+    assert len(linked) == len(set(linked)) and set(linked) <= {
+        svc["iid"] for svc in services if svc is not enhanced
+    }, "broken linked service reference"
+
+    def check_link(kind, expected, label):
+        candidates = [s for s in services if s["type"] == kind and s["iid"] in linked]
+        assert len(candidates) == 1, "expected one linked " + label
+        writable = {c["type"] for c in candidates[0]["characteristics"]
+                    if "pw" in c.get("perms", ())}
+        assert expected <= writable, "linked " + label + " is not writable"
+
+    check_link("49", {"25"}, "Auto switch")
+    check_link("43", {"25", "8"}, "LED")
+    return {
+        "stock_target_modes": [1],
+        "legacy_enhanced_target_modes": [0, 1],
+        "legacy_enhanced_has_linked_auto_and_led": True,
+        "ios_card_verified": False,
+    }
+
+
 def _identity_fingerprint(first: dict) -> str:
     """Digest of synthetic AID/IID and service structure, no pairing values."""
     payload = {
@@ -125,12 +182,14 @@ def validate(
     states = {
         venta_entity: State(venta_entity, "off", {
             "friendly_name": "Venta CI",
-            "mode": "Manual", "humidity": 56, "current_humidity": 50,
+            "mode": "Manual", "available_modes": ["Auto", "Manual", "Sleep"],
+            "humidity": 56, "current_humidity": 50,
             "min_humidity": 30, "max_humidity": 70,
         }),
         other_entity: State(other_entity, "off", {
             "friendly_name": "Other CI",
-            "humidity": 45, "current_humidity": 40,
+            "mode": "Manual", "available_modes": ["Auto", "Manual", "Sleep"],
+            "device_class": "humidifier", "humidity": 45, "current_humidity": 40,
         }),
         venta.FAN: State(venta.FAN, "3"),
         venta.LED: State(venta.LED, "off"),
@@ -315,7 +374,14 @@ def validate(
         }
         assert required <= linked, (required, linked)
         assert len(linked) == len(set(linked)), "duplicate linked service ids"
+        stock_native = Native(fake_hass, driver, "Venta CI", venta_entity, venda_aid, {})
+        comparison = _compare_venta_hap(
+            other_accessory.to_HAP(include_value=False),
+            stock_native.to_HAP(include_value=False),
+            venta_accessory.to_HAP(include_value=False),
+        )
         return {
+            "homekit_comparison": comparison,
             "venta_aid": venda_aid,
             "other_aid": other_aid,
             "venta_shape": _hap_ids(venta_accessory),
@@ -380,6 +446,7 @@ def validate(
         "category_only_hap_diagnostic_verified": True,
         "legacy_scoped_reload_preserves_boot_hash_order": True,
         "linked_service_count": first["linked_count"],
+        "homekit_comparison": first["homekit_comparison"],
         "pairings_touched": False,
         "physical_device_touched": False,
     }
