@@ -63,3 +63,46 @@ class NativeBootTests(unittest.IsolatedAsyncioTestCase):
         listener.assert_called_once()
         self.assertEqual(listener.call_args.args[0], "started")
         setup.assert_not_awaited()
+
+    async def test_native_service_reports_only_one_loaded_source(self):
+        class Registry:
+            def __init__(self):
+                self.handlers = {}
+
+            def has_service(self, domain, service):
+                return (domain, service) in self.handlers
+
+            def async_register(self, domain, service, handler, *, supports_response):
+                self.handlers[domain, service] = handler, supports_response
+
+        registry = Registry()
+        entry = types.SimpleNamespace(
+            domain=self.runtime.DOMAIN, disabled_by=None, state=self.states.LOADED,
+            data={"native_only": True, "humidifier_entity": "humidifier.private"},
+        )
+        entries = [entry]
+        hass = types.SimpleNamespace(services=registry, config_entries=types.SimpleNamespace(
+            async_entries=lambda domain: entries,
+        ))
+        response_type = object()
+        collector = AsyncMock(return_value={
+            "profile": "native_only", "source_binding": "registered",
+            "source_state": "unavailable",
+        })
+        with patch.object(self.runtime, "async_get_config_entry_diagnostics", collector):
+            self.runtime.register_native_diagnostics(hass, response_type)
+            handler, supports = registry.handlers[self.runtime.DOMAIN, "log_diagnostics"]
+            self.runtime.register_native_diagnostics(hass, response_type)
+            self.assertIs(registry.handlers[self.runtime.DOMAIN, "log_diagnostics"][0], handler)
+            self.assertIs(supports, response_type)
+            response = await handler(None)
+            self.assertEqual(response["source_state"], "unavailable")
+            self.assertNotIn("humidifier.private", repr(response))
+            collector.assert_awaited_once_with(hass, entry)
+            entries.append(entry)
+            self.assertEqual(await handler(None), {
+                "profile": "native_only", "source_binding": "ambiguous",
+                "source_state": "not_checked",
+            })
+            entries.clear()
+            self.assertEqual((await handler(None))["source_binding"], "not_loaded")
