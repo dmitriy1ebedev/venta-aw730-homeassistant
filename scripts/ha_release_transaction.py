@@ -44,6 +44,8 @@ EXPECTED_OLD_TREES = {
     "patch-1.3.12": "c49f7f3c82dd8608522985c84678a40c609f5ae25924225b9a6ccb46fa4a2194",
     # cae2971: exact component transferred by the preceding 1.3.12 release.
     "patch-1.3.13": "f79513e3bec62ef2f7458b86b6147e244e398d6c0849f46cb316245d9751abe7",
+    # 0ee57f1: exact component transferred by the preceding 1.3.13 release.
+    "patch-1.3.14": "d0fd2289cfd4d4dc4c47e4fb83c88f67fd19646eaa89be79fb710069d66cb6c6",
 }
 EXPECTED_OLD_TREE_SHA256: str | None = None
 EXPECTED_BACKUP_ID: str | None = None
@@ -104,8 +106,12 @@ RELEASE_PROFILES = {
         "1.3.12", "1.3.13",
         "ea1507ede1744659f69dd6fbae36eae38d212fbdf8cdd0813f392659c7f1bb38",
     ),
+    "patch-1.3.14": (
+        "1.3.13", "1.3.14",
+        "e3d28fabb23f670553667b4f0859b7f1ef7d8f02437aad2e26e62e875bee04fc",
+    ),
 }
-PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11", "1.3.12", "1.3.13"})
+PATCH_TRANSFER_VERSIONS = frozenset({"1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11", "1.3.12", "1.3.13", "1.3.14"})
 
 
 def validate_live_code(component: Path, expected: str | None) -> None:
@@ -211,7 +217,7 @@ def select_bridge(root: Path) -> str:
         and b"humidifier_entity:" in legacy
         and entity.encode() in legacy):
         return bridge
-    if NEW in ("1.3.12", "1.3.13") and native_bridge_binding(root, entries, entity):
+    if NEW in ("1.3.12", "1.3.13", "1.3.14") and native_bridge_binding(root, entries, entity):
         return bridge
     raise ValueError("legacy_yaml_binding_not_present")
 
@@ -719,7 +725,7 @@ def verify(root: Path, ledger: Path, *, check_health: bool = True) -> dict:
     order_churn: set[str] = set()
 
     def check_identity() -> None:
-        if NEW in ("1.3.12", "1.3.13"):
+        if NEW in ("1.3.12", "1.3.13", "1.3.14"):
             try:
                 bridge = select_bridge(root)
             except (ValueError, KeyError, TypeError, AttributeError, OSError):

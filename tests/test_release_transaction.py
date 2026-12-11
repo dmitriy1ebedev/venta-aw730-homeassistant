@@ -229,6 +229,18 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         )
         self._assert_homekit_drift_rollback(profile)
 
+    def test_1314_pins_installed_1313_and_preserves_its_rollback(self):
+        profile = "patch-1.3.14"
+        self.assertEqual(rel.RELEASE_PROFILES[profile], (
+            "1.3.13", "1.3.14",
+            "e3d28fabb23f670553667b4f0859b7f1ef7d8f02437aad2e26e62e875bee04fc",
+        ))
+        self.assertEqual(
+            rel.EXPECTED_OLD_TREES[profile],
+            "d0fd2289cfd4d4dc4c47e4fb83c88f67fd19646eaa89be79fb710069d66cb6c6",
+        )
+        self._assert_homekit_drift_rollback(profile)
+
     def _assert_homekit_drift_rollback(self, profile):
         old, new, _ = rel.RELEASE_PROFILES[profile]
         for directory, version in (

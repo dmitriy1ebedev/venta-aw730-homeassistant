@@ -8,6 +8,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from .diagnostics import async_get_config_entry_diagnostics
 from .source_pin import matches
 
 DOMAIN = "venta_homekit_native"
@@ -52,6 +53,31 @@ async def async_setup_native(hass, entry):
         raise ConfigEntryNotReady("Venta source no longer matches the confirmed binding")
     await hass.config_entries.async_forward_entry_setups(entry, NATIVE_PLATFORMS)
     return True
+
+def register_native_diagnostics(hass, response_type):
+    """Expose a redacted cached-state diagnostic after native setup."""
+    service = "log_diagnostics"
+    if hass.services.has_service(DOMAIN, service):
+        # Preserve the legacy handler if it already owns this service.
+        return
+
+    async def report(_call):
+        entries = [
+            entry for entry in hass.config_entries.async_entries(DOMAIN)
+            if entry.data.get("native_only") is True
+            and entry.disabled_by is None
+            and entry.state is ConfigEntryState.LOADED
+        ]
+        if len(entries) != 1:
+            return {
+                "profile": "native_only",
+                "source_binding": "ambiguous" if entries else "not_loaded",
+                "source_state": "not_checked",
+            }
+        return await async_get_config_entry_diagnostics(hass, entries[0])
+
+    hass.services.async_register(DOMAIN, service, report, supports_response=response_type)
+
 
 def device_info(entry):
     return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="Venta AW730",

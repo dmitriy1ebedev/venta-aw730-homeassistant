@@ -828,8 +828,12 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     from .entity_discovery import DiscoveryError, validate_from_hass
 
     if entry.data.get("native_only") is True:
-        from .native_runtime import async_setup_native
-        return await async_setup_native(hass, entry)
+        from .native_runtime import async_setup_native, register_native_diagnostics
+
+        ok = await async_setup_native(hass, entry)
+        if ok:
+            register_native_diagnostics(hass, SupportsResponse.OPTIONAL)
+        return ok
 
     active = hass.data.get(DOMAIN, {})
     if active.get("patched") and active.get("config_entry_id") != entry.entry_id:

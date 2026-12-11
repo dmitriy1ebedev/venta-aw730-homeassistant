@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.14 (2026-12-11)
+
+- Register the read-only diagnostics service for native-only Venta setups.
+  It reports the cached LocalTuya binding and source state without polling,
+  changing the HomeKit bridge, or reporting device identifiers.
+- Compare stock and legacy HomeKit layouts in the offline acceptance smoke.
+  This release does not change Apple Home cards or enable extra controls.
+
 ## 1.3.13 (2026-12-11)
 
 - Keep a confirmed native Venta entry available on Home Assistant restart when
