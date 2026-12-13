@@ -18,6 +18,13 @@ Read [ROADMAP.md](ROADMAP.md), [README.md](README.md), [architecture](docs/archi
 - Do not add hidden remote telemetry, external credential collection, or unnecessary network requests.
 - Do not autonomously force-push, delete release history or rewrite public tags.
 
+## MCPshka project lease
+
+- MCPshka write and test tools (`fs_patch`, `fs_write`, `project_commit`, `project_test`) take the project lease automatically, for the connector's owner id rather than for a particular chat, and the lease stays after the call. A chat can therefore find a lease that is its own but that it no longer remembers.
+- Before treating a lease as foreign, run `project_lease_status` and compare `owner` and `acquired_at` with your own earlier tool calls. The same owner id and a time next to your own call mean the lease is yours: wait for it to expire or release it with `project_lease_release` and its token. Do not reset it.
+- `lease_recover` with `force_reset` is only for a lease that is clearly not yours, and only on the user's explicit word. Prefer `stale_preview` then `stale_release` once the holder has been silent for 30 minutes.
+- For a longer session, take the lease explicitly with `project_lease_acquire`, pass its `lease_token` to every call and release it at the end. Read-only work can use a sibling worktree while the lease is busy.
+
 ## Working method
 
 1. Inspect status and preserve other changes.
