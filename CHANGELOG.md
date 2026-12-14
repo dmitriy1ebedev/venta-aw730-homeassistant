@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.16 (2026-12-14)
+
+- Ship the complete component through the guarded release, including the EN/RU
+  translations, the bundled LocalTuya template and the icons. Existing entries,
+  entity IDs, the HomeKit bridge and LocalTuya configuration are not changed.
+- Add an inert offline QR authorization core and hidden wizard steps for a later
+  onboarding flow. No menu offers them, no client is registered and nothing is
+  saved or contacted, so setup behaves as before.
+
 ## 1.3.15 (2026-12-11)
 
 - Return the established read-only diagnostics schema for native-only Venta
