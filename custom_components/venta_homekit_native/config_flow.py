@@ -17,12 +17,23 @@ from homeassistant.helpers import entity_registry as er
 from . import DOMAIN
 from .source_pin import FIELD as NATIVE_SOURCE_PIN, fingerprint
 from .install_localtuya_template import install as install_localtuya_template
+from .qr_auth import QrError, QrSession, QrState
 from .entity_discovery import (
     DiscoveryError,
     ROLES,
     discover_from_hass,
     validate_from_hass,
 )
+
+
+# Short QrError codes -> abort reasons shown to the user; anything else is "qr_failed".
+QR_ABORTS = {
+    "qr_expired": "qr_expired",
+    "qr_cancelled": "qr_cancelled",
+    "auth_denied": "qr_denied",
+    "device_not_found": "qr_no_devices",
+    "region_unsupported": "qr_region_unsupported",
+}
 
 
 class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -37,6 +48,8 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._migration_snapshot: tuple[str, ...] | None = None
         self._native_sources: dict[str, tuple[str, str, str]] | None = None
         self._existing_before_new_setup: frozenset[str] | None = None
+        self._qr: QrSession | None = None
+        self._qr_payload = None  # Secret; kept in memory only while the QR is shown
 
     def _choices(self) -> tuple[dict[str, str], dict[str, str]]:
         registry = er.async_get(self.hass)
@@ -220,6 +233,73 @@ class VentaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {"base": "localtuya_device_not_ready"} if user_input is not None else {}
         return self.async_show_form(
             step_id="template_ready", data_schema=vol.Schema({}), errors=errors,
+        )
+
+    def _qr_factory(self):
+        """A QR client exists only if one was registered; none ships yet (V140-10)."""
+        factory = self.hass.data.get(DOMAIN, {}).get("qr_client_factory")
+        return factory if callable(factory) else None
+
+    def _qr_close(self) -> None:
+        self._qr_payload = None
+
+    async def async_step_qr(self, user_input=None):
+        """Hidden entry point (flow source "qr"): show the QR, poll, then pick a device.
+
+        It is not offered by any menu and aborts unless a client factory is
+        registered, so the normal wizard is unchanged. It never creates a LAN
+        connection or an entry: the LocalTuya handoff is still an open decision.
+        """
+        factory = self._qr_factory()
+        if factory is None or self._already_installed():
+            return self.async_abort(reason="qr_unavailable")
+        if self._qr is None:
+            session = QrSession(factory())
+            try:
+                challenge = await self.hass.async_add_executor_job(session.begin)
+            except QrError as err:
+                return self.async_abort(reason=QR_ABORTS.get(err.code, "qr_failed"))
+            self._qr, self._qr_payload = session, challenge.payload
+        if self._qr_payload is None:
+            return self.async_abort(reason="qr_unavailable")
+        errors = {}
+        if user_input is not None:
+            if user_input.get("cancel") is True:
+                await self.hass.async_add_executor_job(self._qr.cancel)
+                self._qr_close()
+                return self.async_abort(reason="qr_cancelled")
+            state = await self.hass.async_add_executor_job(self._qr.poll)
+            if state is QrState.CONFIRMED:
+                self._qr_close()
+                return await self.async_step_qr_pick()
+            if state is not QrState.PENDING:
+                self._qr_close()
+                return self.async_abort(reason=QR_ABORTS.get(self._qr.error_code, "qr_failed"))
+            errors["base"] = "qr_not_confirmed"
+        return self.async_show_form(
+            step_id="qr",
+            data_schema=vol.Schema({vol.Optional("cancel", default=False): bool}),
+            errors=errors,
+            description_placeholders={"qr_payload": self._qr_payload.reveal()},
+        )
+
+    async def async_step_qr_pick(self, user_input=None):
+        """Choose one device found by the confirmed QR; keys never leave the session."""
+        if self._qr is None or self._qr.state is not QrState.CONFIRMED:
+            return self.async_abort(reason="qr_unavailable")
+        offered = {d.device_id: (d.name or d.device_id) for d in self._qr.devices}
+        errors = {}
+        if user_input is not None:
+            if user_input.get("device") in offered:
+                # Provisioning the key into LocalTuya without a second LAN client
+                # is undecided, so nothing is saved here.
+                return self.async_abort(reason="qr_handoff_pending")
+            errors["device"] = "invalid_qr_device"
+        return self.async_show_form(
+            step_id="qr_pick",
+            data_schema=vol.Schema({vol.Required("device"): vol.In(offered)}),
+            errors=errors,
+            description_placeholders={},
         )
 
     async def async_step_existing_yaml(self, user_input=None):

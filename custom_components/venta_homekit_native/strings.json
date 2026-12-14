@@ -9,6 +9,20 @@
         "title": "The Venta template is ready",
         "description": "Open LocalTuya, add the washer with venta_aw730.yaml, then return to this wizard. You can close this window and reopen the Venta integration after adding the device."
       },
+      "qr": {
+        "title": "Scan the QR code",
+        "description": "Open Smart Life or Tuya Smart, scan the authorization link {qr_payload} as a QR code and confirm. Then select Submit. The code expires after a few minutes.",
+        "data": {
+          "cancel": "Cancel authorization"
+        }
+      },
+      "qr_pick": {
+        "title": "Select the discovered device",
+        "description": "Choose the Venta found in your account. Nothing is saved yet.",
+        "data": {
+          "device": "Device"
+        }
+      },
       "existing_yaml": {
         "title": "Set up Venta with an existing HomeKit bridge",
         "menu_options": {
@@ -70,7 +84,9 @@
       "bridge_excludes_humidifier": "The HomeKit bridge excludes this humidifier.",
       "invalid_entity": "The selected entity is unavailable or belongs to another device.",
       "restart_confirmation_required": "Confirm the backup and manual restart before saving.",
-      "staging_confirmation_required": "Confirm that this only stages a proposal."
+      "staging_confirmation_required": "Confirm that this only stages a proposal.",
+      "qr_not_confirmed": "The QR code is not confirmed yet. Scan it in the app and try again.",
+      "invalid_qr_device": "The selected device is no longer available."
     },
     "abort": {
       "yaml_migration_unavailable": "No active YAML configuration is available to migrate.",
@@ -87,7 +103,15 @@
       "bridge_change_requires_canary": "Moving to another HomeKit bridge requires a separately approved migration; pairing is preserved.",
       "no_changes": "No binding changes were proposed.",
       "staged_entities_changed": "A linked entity changed since the proposal was staged. Review it again.",
-      "restart_required_for_reconfigure": "Saved for the next Home Assistant restart. The current HomeKit accessory was not changed. Restart manually after verifying your backup."
+      "restart_required_for_reconfigure": "Saved for the next Home Assistant restart. The current HomeKit accessory was not changed. Restart manually after verifying your backup.",
+      "qr_unavailable": "QR setup is not available.",
+      "qr_expired": "The QR code expired. Start again.",
+      "qr_cancelled": "QR authorization was cancelled.",
+      "qr_denied": "Authorization was denied in the app.",
+      "qr_no_devices": "No devices were found in the account.",
+      "qr_region_unsupported": "This account region is not supported.",
+      "qr_failed": "QR authorization failed. Try again later.",
+      "qr_handoff_pending": "The device was found, but passing it to LocalTuya is not available yet. Nothing was changed."
     }
   },
   "options": {
