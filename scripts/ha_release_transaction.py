@@ -48,8 +48,8 @@ EXPECTED_OLD_TREES = {
     "patch-1.3.14": "d0fd2289cfd4d4dc4c47e4fb83c88f67fd19646eaa89be79fb710069d66cb6c6",
     # 3fa4ee4: exact component transferred by 1.3.14.
     "patch-1.3.15": "5dd70d8e8898781140a401080d4f9ffe6695d9cb17bf7ac0e4fbc83a570c19dc",
-    # 9fcdcbb: exact component installed by 1.3.15 on the live Home Assistant.
-    "patch-1.3.16": "793205f157717ab214f42d8712a286d99e5379e7984d70f866687138998317bc",
+    # b0e023c: exact component transferred by 1.3.15 (42 files, git tree of that commit).
+    "patch-1.3.16": "cd4ddda3c1cf2c9f91641954e33faa297e29354eabd1973dde06b0be3b4542ee",
 }
 EXPECTED_OLD_TREE_SHA256: str | None = None
 EXPECTED_BACKUP_ID: str | None = None

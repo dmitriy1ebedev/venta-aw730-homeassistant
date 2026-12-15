@@ -261,7 +261,7 @@ class VentaReleaseTransactionTests(unittest.TestCase):
         ))
         self.assertEqual(
             rel.EXPECTED_OLD_TREES[profile],
-            "793205f157717ab214f42d8712a286d99e5379e7984d70f866687138998317bc",
+            "cd4ddda3c1cf2c9f91641954e33faa297e29354eabd1973dde06b0be3b4542ee",
         )
         self.assertIn("1.3.16", rel.PATCH_TRANSFER_VERSIONS)
         self._assert_homekit_drift_rollback(profile)
